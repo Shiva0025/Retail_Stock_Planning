@@ -1,7 +1,6 @@
 altair==6.3.0
 anyio==4.16.0
 attrs==26.1.0
-catboost==1.2.10
 certifi==2026.10.23
 charset-normalizer==3.5.2
 click==8.5.1
@@ -45,8 +44,6 @@ PyYAML==6.0.3
 referencing==0.37.0
 requests==2.34.2
 rpds-py==2026.9.1
-# Editable install with no version control (rsp==1.0.0)
--e /home/madire-shiva-reddy/Desktop/IIIT-B/SEM5/Machine_Learning/Project
 scikit-learn==1.9.1
 scipy==1.18.1
 six==1.17.0
