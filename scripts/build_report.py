@@ -93,7 +93,7 @@ colorlinks: true
 > (`results/full/`, all 30,490 series). Metrics: **WAPE** (primary) and **NSC** (decision metric, official course
 > definition: c_u = 2 per unit short, c_o = 1 per unit left over, divided by total demand). Boosting models as specified by
 > the TA: AdaBoost, Gradient Boosting, XGBoost and LightGBM. Supporting metric of our choice (allowed by the TA):
-> **WRMSSE** (§6.4), including the Kaggle M5 private score **0.69985**.
+> **WRMSSE** (§6.4).
 
 # 1. Problem formulation
 
@@ -291,7 +291,7 @@ a time, and rotated components mix features that were individually informative. 
 off here. The feature set is already small (38 columns), so there is no curse of dimensionality to remove.
 
 """)
-w("""## 6.4 Supporting metric: WRMSSE (official M5 metric) and the Kaggle check
+w("""## 6.4 Supporting metric: WRMSSE (official M5 metric)
 
 The TA allowed us to use metrics of our choice in addition to the stated ones (reply relayed by the team: "U can use this and
 other metrics of ur choise"). We therefore add **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
@@ -299,8 +299,8 @@ aggregation levels (total → state → store → category → … → item × s
 how well the forecasts add up, which bottom-level WAPE does not. **WAPE remains the primary metric and the selection
 rule.** WRMSSE is reported only; nothing was re-selected after seeing it. Implementation: `rsp.metrics.wrmsse` (unit-tested).
 
-**(a) Project protocol** (each day forecast 14 days ahead, same eligible series as WAPE, 194-day windows; scale and dollar
-weights from the history before each window). These values are *not* comparable to the Kaggle leaderboard.
+**Project protocol** (each day forecast 14 days ahead, same eligible series as WAPE, 194-day windows; scale and dollar
+weights from the history before each window). These values are *not* comparable to the M5 competition leaderboard.
 
 """)
 wr = pd.read_csv(R / "analysis" / "wrmsse" / "wrmsse_project_protocol.csv").pivot(index="model", columns="window", values="wrmsse")
@@ -313,7 +313,6 @@ wt = pd.DataFrame({"model": wr.index.map(D), "val WAPE %": [100 * vsi.loc[m, "va
                    "test bias %": [100 * tmi.loc[m, "bias"] for m in wr.index]}).sort_values("test WRMSSE")
 w(md_table(wt, "{:.3f}") + "\n\n")
 w(fig("benchmark_test_wrmsse.png", "Test WRMSSE on the project protocol (supporting metric)."))
-kg = json.loads((ROOT / "kaggle" / "local_score.json").read_text())
 best_w = wr["test"].drop(index=[m for m in wr.index if m.startswith("baseline")]).idxmin()
 w(f"""
 **Findings.** The metric changes the ranking. {D[pref]}, best on WAPE, is mid-table on WRMSSE (test {wr.loc[pref, 'test']:.3f}).
@@ -326,18 +325,6 @@ less stable than WAPE rankings (e.g. {D[pref]}: {wr.loc[pref, 'validation']:.3f}
 aggregate series dominate the metric. **Take-away:** a WAPE-optimal item forecaster is not automatically a good forecaster of totals.
 If WRMSSE were the target, model selection (and a bias correction) would have to be chosen on validation WRMSSE.
 
-**(b) Kaggle M5 leaderboard check** (`kaggle/`). Kaggle uses one origin and 28 days ahead. We kept our features and frozen LightGBM
-hyperparameters and trained two models on targets ≤ origin only: the 14-day model for F1–F14 and a 28-day-lag model for F15–F28.
-
-| Kaggle split | Days | Our WRMSSE | Reference |
-|---|---|---|---|
-| Public (`_validation`) | d_1914–d_1941 | **0.89904** (Kaggle) / {kg['local_public_WRMSSE_ours']:.5f} (our implementation) | 28-day moving average, local: {kg['local_public_WRMSSE_moving_average_28']:.3f} |
-| **Private** (`_evaluation`, official ranking) | d_1942–d_1969 | **0.69985** (Kaggle) | competition winner: 0.52043 |
-
-Our local implementation reproduces Kaggle's public score to four decimals (the residual comes from rounding the CSV to 4 decimals).
-This independently validates the WRMSSE code. The private score is a genuine out-of-sample result: those days' sales were not in any
-file we used. The gap to the winner (0.52) is consistent with the aggregate under-forecast discussed above and with our
-deliberately conservative setup (300k-row training sample, no bias correction, no multi-level reconciliation).
 
 """)
 w(f"""
@@ -569,7 +556,7 @@ w(f"""
 5. **Price** is used only from completed weeks. Planned prices or promotions, if known in practice, could improve accuracy.
 6. **Run history and reproducibility:** after the course staff's clarifications (official NSC; boosting set), the complete pipeline,
    all 12 stages from data preparation to report, was re-run from scratch with unchanged settings (2026-11-19). Every validation and
-   test metric, and the Kaggle forecasts, were **identical** to the earlier run. So the test window was scored again only as an exact
+   test metric was **identical** to the earlier run. So the test window was scored again only as an exact
    reproduction; no choice was changed. All stages completed under the 5 GB memory cap (stage log: `results/full/run_metadata.json`).
 7. Single seed and single run per configuration; no confidence intervals on WAPE differences.
 
@@ -582,7 +569,7 @@ w(f"""
 | Random Forest | 1 | §6; `random_forest` |
 | Boosting (all prescribed types) | 2 | §6; AdaBoost, Gradient Boosting, XGBoost, LightGBM (set specified by the TA) |
 | Decision Tree | 1 | §6; `decision_tree` |
-| Supporting metric (TA: metrics of our choice) | — | §6.4: WRMSSE on the project protocol + Kaggle private 0.69985 |
+| Supporting metric (TA: metrics of our choice) | — | §6.4: WRMSSE on the project protocol, all models |
 | Analysis A — feature ablation | 2 | §8A |
 | Analysis C — efficiency | 2 | §8C |
 | Analysis E — error analysis | 2 | §8E |

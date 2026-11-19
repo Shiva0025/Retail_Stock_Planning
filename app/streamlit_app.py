@@ -260,7 +260,7 @@ elif page == "Live inference":
 # ----------------------------------------------------------------------------------------
 elif page == "Model comparison":
     st.title("Model benchmarking")
-    t1, t2, t3, t4 = st.tabs(["Validation (selection)", "Final test (frozen)", "PCA pipelines", "WRMSSE & Kaggle"])
+    t1, t2, t3, t4 = st.tabs(["Validation (selection)", "Final test (frozen)", "PCA pipelines", "WRMSSE (supporting)"])
     with t1:
         st.caption("All models: same 300k training rows (targets ≤ V−14), same validation rows, ~4 pre-declared configs each.")
         v = val_summary.copy()
@@ -291,12 +291,6 @@ elif page == "Model comparison":
             fig("benchmark_test_wrmsse.png")
         else:
             st.info("run `python -m rsp.cli wrmsse --config ...` to produce the WRMSSE table")
-        st.markdown("**Kaggle M5-Accuracy leaderboard check** (`kaggle/`, one origin, 28 days ahead)")
-        st.dataframe(pd.DataFrame([
-            {"split": "Public (_validation, d_1914–d_1941)", "our WRMSSE": 0.89904},
-            {"split": "Private (_evaluation, d_1942–d_1969) — official", "our WRMSSE": 0.69985},
-            {"split": "Competition winner (private)", "our WRMSSE": 0.52043}]), hide_index=True, use_container_width=True)
-        st.caption("Kaggle scores as returned by the Kaggle late-submission system for kaggle/submission.csv.")
 
 # ----------------------------------------------------------------------------------------
 elif page == "Analyses (A · C · E)":

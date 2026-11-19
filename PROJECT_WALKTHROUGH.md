@@ -191,12 +191,12 @@ See §11 at the end of this file (generated from the result files by `scripts/bu
     It therefore rewards forecasts that *add up* correctly. Our Tweedie LightGBM was selected on item-level WAPE. It under-forecasts total sales
     (about −16% on validation), so it is best on WAPE but not on WRMSSE, where Random Forest is best on test. We did not
     switch models after seeing that, because the selection rule was fixed before testing.
-12. **How do you know your WRMSSE code is right?** It reproduces Kaggle's public score for our submission (0.89912 locally vs 0.89904 on Kaggle;
-    the difference comes from CSV rounding), and two unit tests check it. Our Kaggle private score is 0.69985; the winner had 0.52043.
+12. **How do you know your WRMSSE code is right?** Two unit tests check it (a perfect forecast scores 0; a hand-computed example scores 1).
+    As an outside check, it also reproduced the score Kaggle gave our one M5 competition submission (see README).
 13. **Which open questions did the course staff resolve?** NSC: the official formula equals what we implemented (c_u = 2, c_o = 1, ÷ Σy). Boosting: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. The TA also allowed additional metrics of our choice, so we added WRMSSE.
 14. **If you run it again, do you get the same numbers?** Yes. We re-ran all 12 stages from scratch and every validation and test metric
     (e.g. LightGBM test WAPE 73.04%, NSC 1.124) was identical, because the seed (42), data, grids and features are fixed. The Kaggle file
-    was identical too, so it got the same Kaggle score.
+    was identical as well.
 
 ## 11. Results (generated from result files — do not edit by hand)
 

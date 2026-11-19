@@ -20,7 +20,7 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
 | R9 | Column audit table | every raw column + engineered features: type, availability, transformation, justification | `reports/tables/column_audit.md`; Report §3; UI "Data & EDA" | ✅ |
 | R10 | WAPE primary metric | pooled Σ\|y−ŷ\|/Σ\|y\|, percentage display, NaN on zero denominator | `src/rsp/metrics.py`; `tests/test_metrics_policy.py` | ✅ |
 | R11 | NSC decision metric | **official definition supplied by course staff (§7.2):** NSC = (c_u·Σmax(y−q,0) + c_o·Σmax(q−y,0)) / Σy, c_u = 2, c_o = 1 — identical to the implemented formula; plus a cost-ratio sensitivity check | `rsp.metrics.nsc`; `test_cost_equals_wape_when_symmetric`; Report §7 | ✅ |
-| R12 | Additional metrics of our choice (TA) | **WRMSSE** (official M5 metric) on the project protocol for all models + Kaggle submission: public 0.89904, **private 0.69985** (winner 0.52043); local implementation matches Kaggle's public score | `rsp.metrics.wrmsse` (+2 tests); `results/full/analysis/wrmsse/`; `kaggle/`; Report §6.4 | ✅ |
+| R12 | Additional metrics of our choice (TA) | **WRMSSE** (official M5 metric) on the project protocol for all models (supporting only; WAPE stays primary) | `rsp.metrics.wrmsse` (+2 tests); `results/full/analysis/wrmsse/`; Report §6.4 | ✅ |
 
 ## B. Marking scheme
 

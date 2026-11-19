@@ -114,12 +114,8 @@ class FeatureBuilder:
         n = len(rows)
         f: dict[str, np.ndarray] = {}
         for k in LAGS:
-            # column names follow the project's 14-day convention ("lag_14" = the origin day). For another
-            # horizon h (used only by kaggle/make_submission.py) the offsets shift by h-14 so that every
-            # lag still lies at or before the origin; for h = 14 this is exactly lag k.
-            off = k if k == 364 else k - 14 + h
-            assert off >= h
-            f[f"lag_{k}"] = self.Y[rows, t - off] if t - off >= 0 else np.full(n, np.nan, np.float32)
+            assert k >= h
+            f[f"lag_{k}"] = self.Y[rows, t - k] if t - k >= 0 else np.full(n, np.nan, np.float32)
         with np.errstate(invalid="ignore", divide="ignore"):
             cnt = {}
             for w in (7, 28, 56, 182):

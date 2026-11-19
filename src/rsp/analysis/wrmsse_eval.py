@@ -5,8 +5,8 @@ For each window (validation, test):
   * series        = the eligible series of that window (same rows as WAPE)
   * history       = all days before the window start (scale and dollar weights use only this)
   * forecasts     = each day's 14-day-ahead forecast; days on which an item is not listed count as 0 / 0
-This differs from Kaggle's protocol (one origin, 28 days), so values are NOT comparable to the
-leaderboard; the leaderboard comparison is in kaggle/README.md.
+This differs from the M5 competition protocol (one origin, 28 days ahead), so values are NOT comparable to
+the competition leaderboard.
 """
 from __future__ import annotations
 

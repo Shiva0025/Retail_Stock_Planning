@@ -18,7 +18,6 @@ item-store-date data from these CSVs ourselves (see `IMPLEMENTATION_PLAN.md §1`
 | `PROJECT_WALKTHROUGH.md` | explanation for all team members + likely viva questions |
 | `reports/final_report.md` / `.pdf` | final report with actual results and UI screenshots |
 | `reports/presentation_outline.md` | slide outline and live demo sequence |
-| `kaggle/README.md` | optional Kaggle M5 submission (supporting check only) |
 
 ## Results (full run, test window used for final numbers only)
 
@@ -39,12 +38,15 @@ Metrics: **WAPE** = Σ|y − ŷ| / Σy (primary). **NSC** = (c_u·Σmax(y − q,
 | AdaBoost | 123.83% | 131.11% | 1.490 | 1.490 |
 
 Source: `results/full/validation/validation_summary.csv`, `results/full/final/test_metrics.csv`; full discussion in
-`reports/final_report.pdf`. Supporting metric (allowed by the TA): WRMSSE (report §6.4). Kaggle M5 check: private **0.69985**,
-public 0.89904 (`kaggle/`).
+`reports/final_report.pdf`. Supporting metric (allowed by the TA): WRMSSE (report §6.4).
 
 **Reproducibility check.** On 2026-11-19 the whole pipeline (all 12 stages) was re-run from scratch with unchanged settings.
-Every validation and test metric was **identical** to the earlier run, to at least five decimals, and the regenerated Kaggle file was
-byte-for-byte identical in its forecasts. Earlier outputs are kept locally in `archive/` (not pushed).
+Every validation and test metric was **identical** to the earlier run, to at least five decimals.
+
+**Kaggle check (outside the project).** As an informal side check, the same features and LightGBM settings were also submitted
+once to the Kaggle *M5 Forecasting – Accuracy* competition (late submission; Kaggle's own protocol and WRMSSE metric). Scores:
+**private 0.69985**, public 0.89904 (competition winner: 0.52043). This is not part of the project's protocol or results, and the
+submission code is not included in this repository.
 
 ## Pipeline
 
@@ -128,11 +130,6 @@ cd reports && pandoc final_report.md -o final_report.pdf --pdf-engine=xelatex -V
   -V monofont="DejaVu Sans Mono" -V geometry:margin=1.8cm -V documentclass=extarticle -V fontsize=9pt --toc
 ```
 
-**Kaggle submission** (optional supporting check; see `kaggle/README.md`):
-```bash
-systemd-run --user --scope -p MemoryMax=5G .venv/bin/python kaggle/make_submission.py   # -> kaggle/submission.csv (not committed, 13 MB)
-```
-
 **UI**
 ```bash
 .venv/bin/streamlit run app/streamlit_app.py                               # full-run artifacts
@@ -164,7 +161,6 @@ app/                streamlit_app.py (7 pages)
 configs/            full.yaml · smoke.yaml
 scripts/            run_capped.sh · build_report.py · ui_screenshots.py · apply_ta_update.py
 tests/              30 tests (leakage, lags, split, metrics, coverage, model I/O, UI)
-kaggle/             make_submission.py · README.md · local_score.json
 results/full/       metrics, tables, frozen_spec.json, run_metadata.json (small; committed)
 reports/            final_report.md/.pdf · figures/ · tables/ · screenshots/ · presentation_outline.md
 not in git:         Dataset/ (M5 CSVs) · artifacts/ (models, predictions, ~3 GB) · archive/ · logs/ · .venv/
