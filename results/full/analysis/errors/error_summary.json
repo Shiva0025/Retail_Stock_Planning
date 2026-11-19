@@ -43,32 +43,6 @@
         "under_share_spike_days": 0.9994469711310818
       },
       {
-        "model": "catboost",
-        "display": "CatBoost",
-        "wape": 0.7557645767001252,
-        "over_share": 0.44486463874397864,
-        "under_share": 0.5551353612560215,
-        "frac_rows_over": 0.6919508788167039,
-        "frac_rows_under": 0.3080491211832961,
-        "share_abs_err_on_zero_days": 0.32571667432785034,
-        "mean_yhat_on_zero_days": 0.533379077911377,
-        "wape_spike_days": 0.752581828324222,
-        "under_share_spike_days": 0.9991753966687398
-      },
-      {
-        "model": "hist_gradient_boosting",
-        "display": "Hist Gradient Boosting",
-        "wape": 0.7671638917872126,
-        "over_share": 0.4528381410811021,
-        "under_share": 0.547161858918898,
-        "frac_rows_over": 0.6888886032341826,
-        "frac_rows_under": 0.30677395857435447,
-        "share_abs_err_on_zero_days": 0.33002620935440063,
-        "mean_yhat_on_zero_days": 0.5485876202583313,
-        "wape_spike_days": 0.7466784998986108,
-        "under_share_spike_days": 0.9984879723575968
-      },
-      {
         "model": "random_forest",
         "display": "Random Forest",
         "wape": 0.7715555084544011,
@@ -218,19 +192,6 @@
         "under_share_spike_days": 0.9990429665661583
       },
       {
-        "model": "catboost",
-        "display": "CatBoost",
-        "wape": 0.7512410346166976,
-        "over_share": 0.46026732892492833,
-        "under_share": 0.5397326710750716,
-        "frac_rows_over": 0.6897421986606501,
-        "frac_rows_under": 0.3102576321184059,
-        "share_abs_err_on_zero_days": 0.32775312662124634,
-        "mean_yhat_on_zero_days": 0.55783611536026,
-        "wape_spike_days": 0.732805550782767,
-        "under_share_spike_days": 0.9985864161656974
-      },
-      {
         "model": "random_forest",
         "display": "Random Forest",
         "wape": 0.7691173529112081,
@@ -242,19 +203,6 @@
         "mean_yhat_on_zero_days": 0.6117781400680542,
         "wape_spike_days": 0.7231300018724015,
         "under_share_spike_days": 0.997943000460284
-      },
-      {
-        "model": "hist_gradient_boosting",
-        "display": "Hist Gradient Boosting",
-        "wape": 0.7730414625409366,
-        "over_share": 0.49407229472605735,
-        "under_share": 0.5059277052739425,
-        "frac_rows_over": 0.6899633704344612,
-        "frac_rows_under": 0.30628060149246106,
-        "share_abs_err_on_zero_days": 0.34193354845046997,
-        "mean_yhat_on_zero_days": 0.5988596081733704,
-        "wape_spike_days": 0.7220629888255535,
-        "under_share_spike_days": 0.9977386304308978
       },
       {
         "model": "gradient_boosting",

@@ -122,15 +122,15 @@ grid of **~4 configurations** declared in `configs/full.yaml` before running. Se
 | Random Forest | average of 150 deep trees on bootstrap samples and random feature subsets (reduces variance) | sklearn |
 | AdaBoost (R2) | trees fitted in sequence on re-weighted samples; badly predicted rows get more weight | sklearn |
 | Gradient Boosting | each new tree fits the residuals (negative gradient) of the current ensemble | sklearn |
-| HistGradientBoosting | gradient boosting on binned features (fast); Poisson loss option | sklearn |
 | XGBoost | regularised gradient boosting, second-order gradients | xgboost |
 | LightGBM | leaf-wise histogram boosting; Tweedie loss option for zero-heavy counts | lightgbm |
-| CatBoost | symmetric (oblivious) trees, ordered boosting | catboost |
 | Ridge | linear regression with an L2 penalty; one-hot calendar/catalogue; log1p + standardised numeric features | sklearn |
 | **PCA + Ridge**, **PCA + LightGBM** | numeric block → log1p → standardise → PCA(k), then the regressor | sklearn |
 
-**Why the "provisional" boosting list?** The marking scheme says "all prescribed types", but neither PDF lists them.
-We implemented six common variants and labelled them provisional until the instructor confirms the list.
+**Which boosting algorithms?** The marking scheme says "all prescribed types"; the TA specified **AdaBoost, Gradient Boosting,
+XGBoost and LightGBM**. (We had also run HistGradientBoosting and CatBoost; they were removed on the TA's instruction. LightGBM was
+the validation winner either way. We then re-ran the whole pipeline from scratch with the final model set, and every number came
+out identical, so the results are reproducible.)
 
 **PCA explained.** PCA rotates the 23 correlated numeric features (lags and rolling means are strongly correlated) into
 uncorrelated components ordered by variance, and keeps the first k. It is *not* a regressor, so we benchmark it as
@@ -144,7 +144,7 @@ k is chosen on validation from {3, 5, 8, 12, 16, 20, all}. Explained variance: `
 * **WAPE = Σ|y − ŷ| / Σ|y|**, pooled over *all* evaluated rows (not an average of per-series WAPEs, which would be dominated by tiny series).
   Shown as a percentage. If Σ|y| = 0 the function returns NaN; no epsilon is added.
 * Supporting: MAE, RMSE, bias = Σ(ŷ − y)/Σy.
-* **Stocking cost (PROVISIONAL, not official NSC):** cost = c_u·max(y−q,0) + c_o·max(q−y,0); NSC_prov = Σcost / Σy, with
+* **NSC (Normalised Stocking Cost, official course definition):** NSC = (c_u·Σmax(y−q,0) + c_o·Σmax(q−y,0)) / Σy, with
   c_u = 2 and c_o = 1. With c_u = c_o = 1 and q = ŷ it equals WAPE. A sensitivity table shows c_u/c_o ∈ {0.5, 1, 2, 4, 9}.
 
 ## 8. From forecast to stock decision
@@ -186,20 +186,28 @@ See §11 at the end of this file (generated from the result files by `scripts/bu
 9. **Why did AdaBoost do badly?** AdaBoost.R2 up-weights the rows with the largest relative error. With heavy-tailed counts those are rare spikes, so later
    trees chase outliers, and the weighted-median combination becomes unstable. This is a property of the algorithm on this data, not a bug; we report it as is.
 10. **Why is q different from ŷ?** ŷ estimates demand; q is a business decision that also depends on costs. Under-stocking is assumed to cost more, so q ≥ ŷ.
-11. **What is still unclear?** The official NSC formula and the prescribed boosting list. Both are flagged in the README, the report and the UI.
+11. **What is WRMSSE and why does it rank models differently from WAPE?** WRMSSE is the official M5 metric. It scales each series'
+    RMSE by its naive one-step error and averages over 12 aggregation levels (total, state, store, …, item×store), weighted by dollar sales.
+    It therefore rewards forecasts that *add up* correctly. Our Tweedie LightGBM was selected on item-level WAPE. It under-forecasts total sales
+    (about −16% on validation), so it is best on WAPE but not on WRMSSE, where Random Forest is best on test. We did not
+    switch models after seeing that, because the selection rule was fixed before testing.
+12. **How do you know your WRMSSE code is right?** It reproduces Kaggle's public score for our submission (0.89912 locally vs 0.89904 on Kaggle;
+    the difference comes from CSV rounding), and two unit tests check it. Our Kaggle private score is 0.69985; the winner had 0.52043.
+13. **Which open questions did the course staff resolve?** NSC: the official formula equals what we implemented (c_u = 2, c_o = 1, ÷ Σy). Boosting: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. The TA also allowed additional metrics of our choice, so we added WRMSSE.
+14. **If you run it again, do you get the same numbers?** Yes. We re-ran all 12 stages from scratch and every validation and test metric
+    (e.g. LightGBM test WAPE 73.04%, NSC 1.124) was identical, because the seed (42), data, grids and features are fixed. The Kaggle file
+    was identical too, so it got the same Kaggle score.
 
 ## 11. Results (generated from result files — do not edit by hand)
 
 Full run, test window 2015-11-11 → 2016-05-22 (5,909,434 rows, 30,461 series; 29 excluded).
 
-| model | validation WAPE | test WAPE | test bias | prov. cost q=ŷ | prov. cost policy | k |
+| model | validation WAPE | test WAPE | test bias | NSC q=ŷ | NSC policy | k |
 |---|---|---|---|---|---|---|
 | LightGBM | 73.32% | 73.04% | -9.01% | 1.1407 | 1.1238 | 0.3 |
 | PCA + LightGBM | 74.18% | 73.19% | -13.08% | 1.1633 | 1.1323 | 0.3 |
 | XGBoost | 74.72% | 73.91% | -9.81% | 1.1577 | 1.1346 | 0.3 |
-| CatBoost | 75.58% | 75.12% | -5.97% | 1.1567 | 1.1375 | 0.2 |
 | Random Forest | 77.16% | 76.91% | -1.10% | 1.1592 | 1.1466 | 0.2 |
-| Hist Gradient Boosting | 76.72% | 77.30% | -0.92% | 1.1641 | 1.1524 | 0.2 |
 | Gradient Boosting | 78.17% | 77.42% | -3.15% | 1.1771 | 1.1598 | 0.2 |
 | Moving average (28d to t-14) | 78.40% | 77.53% | -1.81% | 1.1720 | 1.1657 | 0.1 |
 | Decision Tree | 78.94% | 78.19% | -2.42% | 1.1850 | 1.1694 | 0.2 |
@@ -211,8 +219,8 @@ Full run, test window 2015-11-11 → 2016-05-22 (5,909,434 rows, 30,461 series; 
 * **Selected on validation:** LightGBM. On test it beats the best baseline (Moving average (28d to t-14), 77.53%) by 4.5 pp.
 * **PCA:** PC1 explains 54.94%; fewer components → worse WAPE; PCA+Ridge with all components = Ridge (rotation); PCA hurts LightGBM slightly.
 * **Ablation:** rolling statistics matter most for every model; calendar second; lags redundant given rolling.
-* **Efficiency:** LightGBM fits in 10.0 s; sklearn Gradient Boosting 267 s for worse accuracy; AdaBoost is both slow and inaccurate.
+* **Efficiency:** LightGBM fits in 9.7 s; sklearn Gradient Boosting 287 s for worse accuracy; AdaBoost is both slow and inaccurate.
 * **Errors:** relative error falls with demand level; spikes are ~all under-predicted; residuals of the ML models are highly correlated (they fail on the same rows).
-* All stocking costs are **provisional** (official NSC not supplied).
+* NSC uses the official course definition (c_u = 2, c_o = 1, divided by Σy).
 
 Full tables, figures and interpretation: `reports/final_report.md` / `.pdf`.

@@ -143,15 +143,15 @@ if page == "Overview":
     st.caption(f"Excluded from test evaluation: {sp['test_excluded_series']} series with no listed day before "
                f"{sp['test']['start_date']} (they launch inside the test window).")
     st.subheader("Headline results (final test window, frozen choices)")
-    show = test_metrics[["display", "wape", "nsc_prov_baseline", "nsc_prov_policy", "k_policy"]].copy()
+    show = test_metrics[["display", "wape", "nsc_baseline", "nsc_policy", "k_policy"]].copy()
     show["wape"] = (show["wape"] * 100).round(2)
-    st.dataframe(show.rename(columns={"display": "model", "wape": "WAPE %", "nsc_prov_baseline": "cost (q=ŷ) PROVISIONAL",
-                                      "nsc_prov_policy": "cost (q=ŷ+kσ) PROVISIONAL", "k_policy": "k"}),
+    st.dataframe(show.rename(columns={"display": "model", "wape": "WAPE %", "nsc_baseline": "NSC (q=ŷ)",
+                                      "nsc_policy": "NSC (q=ŷ+kσ)", "k_policy": "k"}),
                  hide_index=True, use_container_width=True)
-    st.warning("**Pending clarifications.** (1) The official NSC formula is not given in the problem statement — every "
-               "stocking cost shown is a PROVISIONAL cost (c_u=%s per unit short, c_o=%s per unit excess, divided by "
-               "total demand). (2) The prescribed boosting list is not given — six boosting variants are implemented "
-               "provisionally." % (spec["policy"]["cost_provisional"]["c_u"], spec["policy"]["cost_provisional"]["c_o"]))
+    st.info("**Metrics.** WAPE = Σ|y−ŷ| / Σy (primary). NSC = (c_u·Σmax(y−q,0) + c_o·Σmax(q−y,0)) / Σy with "
+            "c_u = %s per unit short and c_o = %s per unit left over (official course definition). Lower is better for both. "
+            "Boosting models as specified by the TA: AdaBoost, Gradient Boosting, XGBoost, LightGBM."
+            % (spec["policy"]["cost"]["c_u"], spec["policy"]["cost"]["c_o"]))
 
 # ----------------------------------------------------------------------------------------
 elif page == "Forecast & stock explorer":
@@ -200,14 +200,14 @@ elif page == "Forecast & stock explorer":
     test_y = np.asarray(data.Y[s, T0:])
     ok = ~np.isnan(test_y) & ~np.isnan(yhat)
     if ok.any():
-        from rsp.metrics import stocking_cost_provisional, wape
+        from rsp.metrics import nsc, wape
         cc = st.columns(4)
         cc[0].metric("Series test WAPE", f"{wape(test_y[ok], yhat[ok]) * 100:.1f}%" if test_y[ok].sum() else "undefined (no sales)")
         cc[1].metric("Units sold (test)", f"{test_y[ok].sum():,.0f}")
         cc[2].metric("Units forecast (test)", f"{yhat[ok].sum():,.0f}")
-        cc[3].metric("Provisional cost q=ŷ → policy",
-                     f"{stocking_cost_provisional(test_y[ok], yhat[ok], spec['policy']['cost_provisional']['c_u'], spec['policy']['cost_provisional']['c_o']):.2f} → "
-                     f"{stocking_cost_provisional(test_y[ok], qpol[ok], spec['policy']['cost_provisional']['c_u'], spec['policy']['cost_provisional']['c_o']):.2f}")
+        cc[3].metric("NSC q=ŷ → policy",
+                     f"{nsc(test_y[ok], yhat[ok], spec['policy']['cost']['c_u'], spec['policy']['cost']['c_o']):.2f} → "
+                     f"{nsc(test_y[ok], qpol[ok], spec['policy']['cost']['c_u'], spec['policy']['cost']['c_o']):.2f}")
     tab = df[df["date"] >= dates.iloc[T0]].copy()
     tab["forecast_origin"] = tab["date"] - pd.Timedelta(days=H)
     tab["information cutoff"] = "end of " + tab["forecast_origin"].dt.strftime("%Y-%m-%d")
@@ -260,7 +260,7 @@ elif page == "Live inference":
 # ----------------------------------------------------------------------------------------
 elif page == "Model comparison":
     st.title("Model benchmarking")
-    t1, t2, t3 = st.tabs(["Validation (selection)", "Final test (frozen)", "PCA pipelines"])
+    t1, t2, t3, t4 = st.tabs(["Validation (selection)", "Final test (frozen)", "PCA pipelines", "WRMSSE & Kaggle"])
     with t1:
         st.caption("All models: same 300k training rows (targets ≤ V−14), same validation rows, ~4 pre-declared configs each.")
         v = val_summary.copy()
@@ -271,13 +271,32 @@ elif page == "Model comparison":
         with st.expander("Full tuning log"):
             table(cfg.results / "validation" / "tuning_log.csv")
     with t2:
-        st.caption("Evaluated once after freezing. Stocking costs are PROVISIONAL (official NSC not supplied).")
+        st.caption("Evaluated once after freezing. NSC uses the official course definition (c_u = 2, c_o = 1).")
         st.dataframe(test_metrics, hide_index=True, use_container_width=True)
         fig("benchmark_test_wape.png")
         fig("val_vs_test_wape.png")
     with t3:
         fig("pca_analysis.png")
         table(cfg.results / "validation" / "pca_explained_variance.csv")
+
+    with t4:
+        st.caption("WRMSSE = official M5 competition metric (12 aggregation levels, dollar-weighted). Supporting metric only: "
+                   "WAPE remains the primary metric and the selection rule.")
+        wp = cfg.results / "analysis" / "wrmsse" / "wrmsse_project_protocol.csv"
+        if wp.exists():
+            wr = read_csv(str(wp))
+            st.markdown("**Project protocol** (each day 14 days ahead; not comparable to the leaderboard)")
+            st.dataframe(wr.pivot(index="display", columns="window", values="wrmsse").sort_values("test").round(4),
+                         use_container_width=True)
+            fig("benchmark_test_wrmsse.png")
+        else:
+            st.info("run `python -m rsp.cli wrmsse --config ...` to produce the WRMSSE table")
+        st.markdown("**Kaggle M5-Accuracy leaderboard check** (`kaggle/`, one origin, 28 days ahead)")
+        st.dataframe(pd.DataFrame([
+            {"split": "Public (_validation, d_1914–d_1941)", "our WRMSSE": 0.89904},
+            {"split": "Private (_evaluation, d_1942–d_1969) — official", "our WRMSSE": 0.69985},
+            {"split": "Competition winner (private)", "our WRMSSE": 0.52043}]), hide_index=True, use_container_width=True)
+        st.caption("Kaggle scores as returned by the Kaggle late-submission system for kaggle/submission.csv.")
 
 # ----------------------------------------------------------------------------------------
 elif page == "Analyses (A · C · E)":

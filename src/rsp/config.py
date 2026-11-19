@@ -113,7 +113,7 @@ def hardware_info() -> dict:
                     break
     except OSError:
         pass
-    for mod in ("numpy", "pandas", "lightgbm", "xgboost", "catboost"):
+    for mod in ("numpy", "pandas", "lightgbm", "xgboost"):
         try:
             info[mod] = __import__(mod).__version__
         except Exception:  # pragma: no cover

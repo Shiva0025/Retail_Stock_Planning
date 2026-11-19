@@ -1,4 +1,4 @@
-k,nsc_prov,model
+k,nsc,model
 0.0,1.1676597804797815,pca_lightgbm
 0.1,1.1510544972528198,pca_lightgbm
 0.2,1.1427785463410618,pca_lightgbm

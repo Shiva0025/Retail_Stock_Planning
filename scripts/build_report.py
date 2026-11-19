@@ -90,10 +90,10 @@ colorlinks: true
 ---
 
 > **Status of this report.** All numbers below are read from the saved result files of the **full run**
-> (`results/full/`, all 30,490 series). Two points are **pending clarification** and are labelled wherever they appear:
-> (1) the official **NSC** formula is not in the supplied problem statement, so every stocking cost here is
-> **provisional**; (2) the marking scheme's list of "prescribed" boosting algorithms is not supplied, so six
-> variants are implemented **provisionally**.
+> (`results/full/`, all 30,490 series). Metrics: **WAPE** (primary) and **NSC** (decision metric, official course
+> definition: c_u = 2 per unit short, c_o = 1 per unit left over, divided by total demand). Boosting models as specified by
+> the TA: AdaBoost, Gradient Boosting, XGBoost and LightGBM. Supporting metric of our choice (allowed by the TA):
+> **WRMSSE** (§6.4), including the Kaggle M5 private score **0.69985**.
 
 # 1. Problem formulation
 
@@ -214,8 +214,7 @@ All ML models use the **same feature matrix, the same {cfg.training['n_rows']:,}
 **seasonal naive** ŷ = y[t−14] (same weekday; y[t−7] would be after the origin) and the **28-day moving average**
 ending at t−14.
 
-**Boosting (provisional list):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), HistGradientBoosting
-(sklearn), XGBoost, LightGBM, CatBoost.
+**Boosting (as specified by the TA):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), XGBoost, LightGBM.
 
 ## 6.1 Validation (model selection)
 
@@ -229,7 +228,7 @@ w(md_table(v[["model", "val WAPE %", "configs", "tuning fit s", "params"]], "{:.
 w(fig("benchmark_validation_wape.png", "Validation WAPE (selection). Colour = model family."))
 w(f"""
 The selection rule (lowest validation WAPE among ML models) chose **{D[pref]}** ({pct(vsi.loc[pref, 'val_wape'])}).
-Count-aware losses won where they were offered: Tweedie for LightGBM, XGBoost and CatBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
+Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
 
 ## 6.2 Final test results (frozen choices, evaluated once)
 
@@ -238,9 +237,9 @@ t = tm.copy()
 t["model"] = t["model"].map(D)
 for c in ("wape", "bias", "fill_rate_baseline", "fill_rate_policy"):
     t[c] = (t[c] * 100).round(2)
-w(md_table(t[["model", "wape", "mae", "rmse", "bias", "nsc_prov_baseline", "nsc_prov_policy", "k_policy",
+w(md_table(t[["model", "wape", "mae", "rmse", "bias", "nsc_baseline", "nsc_policy", "k_policy",
               "fill_rate_baseline", "fill_rate_policy"]].rename(columns={
-    "wape": "WAPE %", "bias": "bias %", "nsc_prov_baseline": "cost q=ŷ (prov.)", "nsc_prov_policy": "cost q=ŷ+kσ (prov.)",
+    "wape": "WAPE %", "bias": "bias %", "nsc_baseline": "NSC q=ŷ", "nsc_policy": "NSC q=ŷ+kσ",
     "k_policy": "k", "fill_rate_baseline": "fill % q=ŷ", "fill_rate_policy": "fill % policy"}), "{:.3f}") + "\n\n")
 w(fig("benchmark_test_wape.png", "Final test WAPE (frozen configurations, single evaluation)."))
 w(fig("val_vs_test_wape.png", "Validation vs test WAPE: the ranking chosen on validation holds on test."))
@@ -254,7 +253,7 @@ w(f"""
 * Absolute WAPE is high for every method. That is expected at this level: the median series-day sells 0 units, so much of the
   remaining error is irreducible day-to-day noise (see the error analysis).
 * The **moving-average baseline is strong**: Decision Tree ({pct(tmi.loc['decision_tree', 'wape'])}), Ridge and
-  PCA+Ridge are worse than it. Gradient Boosting and HistGradientBoosting beat it only slightly. Only the Tweedie-loss boosters (LightGBM, XGBoost, CatBoost) beat it clearly.
+  PCA+Ridge are worse than it. Gradient Boosting beats it only marginally and Random Forest modestly. Only the Tweedie-loss boosters (LightGBM, XGBoost, and PCA+LightGBM) beat it clearly.
 * **AdaBoost fails** ({pct(tmi.loc['adaboost', 'wape'])}, bias {pct(tmi.loc['adaboost', 'bias'])}). AdaBoost.R2 up-weights the
   rows with the largest relative error. On heavy-tailed counts those are rare spikes, so later learners chase outliers and
   the weighted-median ensemble over-forecasts. We report this as observed and did not tune against the test set.
@@ -291,13 +290,65 @@ hurts slightly (test {pct(tmi.loc['pca_lightgbm', 'wape'])} vs {pct(tmi.loc['lig
 a time, and rotated components mix features that were individually informative. **Conclusion:** dimensionality reduction does not pay
 off here. The feature set is already small (38 columns), so there is no curse of dimensionality to remove.
 
+""")
+w("""## 6.4 Supporting metric: WRMSSE (official M5 metric) and the Kaggle check
+
+The TA allowed us to use metrics of our choice in addition to the stated ones (reply relayed by the team: "U can use this and
+other metrics of ur choise"). We therefore add **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
+aggregation levels (total → state → store → category → … → item × store), weighted by dollar sales, so it measures
+how well the forecasts add up, which bottom-level WAPE does not. **WAPE remains the primary metric and the selection
+rule.** WRMSSE is reported only; nothing was re-selected after seeing it. Implementation: `rsp.metrics.wrmsse` (unit-tested).
+
+**(a) Project protocol** (each day forecast 14 days ahead, same eligible series as WAPE, 194-day windows; scale and dollar
+weights from the history before each window). These values are *not* comparable to the Kaggle leaderboard.
+
+""")
+wr = pd.read_csv(R / "analysis" / "wrmsse" / "wrmsse_project_protocol.csv").pivot(index="model", columns="window", values="wrmsse")
+ids_v, pv = __import__("rsp.pipeline", fromlist=["load_val_predictions"]).load_val_predictions(cfg)
+yv = ids_v["y"].to_numpy()
+wt = pd.DataFrame({"model": wr.index.map(D), "val WAPE %": [100 * vsi.loc[m, "val_wape"] for m in wr.index],
+                   "test WAPE %": [100 * tmi.loc[m, "wape"] for m in wr.index],
+                   "val WRMSSE": wr["validation"].to_numpy(), "test WRMSSE": wr["test"].to_numpy(),
+                   "val bias %": [100 * (pv[m].sum() / yv.sum() - 1) for m in wr.index],
+                   "test bias %": [100 * tmi.loc[m, "bias"] for m in wr.index]}).sort_values("test WRMSSE")
+w(md_table(wt, "{:.3f}") + "\n\n")
+w(fig("benchmark_test_wrmsse.png", "Test WRMSSE on the project protocol (supporting metric)."))
+kg = json.loads((ROOT / "kaggle" / "local_score.json").read_text())
+best_w = wr["test"].drop(index=[m for m in wr.index if m.startswith("baseline")]).idxmin()
+w(f"""
+**Findings.** The metric changes the ranking. {D[pref]}, best on WAPE, is mid-table on WRMSSE (test {wr.loc[pref, 'test']:.3f}).
+{D[best_w]} has the best test WRMSSE ({wr.loc[best_w, 'test']:.3f}), and every ML model except AdaBoost beats both naive baselines
+(≥ {wr.loc[[m for m in wr.index if m.startswith('baseline')], 'test'].min():.3f}). One contributing factor, though not the whole story,
+is aggregate bias. The Tweedie boosters under-forecast total demand strongly on validation ({D[pref]} {100 * (pv[pref].sum() / yv.sum() - 1):.1f}%),
+and errors that add up across thousands of items are exactly what the upper WRMSSE levels punish. The near-unbiased baselines still
+score worst, because WRMSSE also rewards following the day-to-day shape of aggregate sales. Validation and test WRMSSE rankings are
+less stable than WAPE rankings (e.g. {D[pref]}: {wr.loc[pref, 'validation']:.3f} → {wr.loc[pref, 'test']:.3f}), because a few
+aggregate series dominate the metric. **Take-away:** a WAPE-optimal item forecaster is not automatically a good forecaster of totals.
+If WRMSSE were the target, model selection (and a bias correction) would have to be chosen on validation WRMSSE.
+
+**(b) Kaggle M5 leaderboard check** (`kaggle/`). Kaggle uses one origin and 28 days ahead. We kept our features and frozen LightGBM
+hyperparameters and trained two models on targets ≤ origin only: the 14-day model for F1–F14 and a 28-day-lag model for F15–F28.
+
+| Kaggle split | Days | Our WRMSSE | Reference |
+|---|---|---|---|
+| Public (`_validation`) | d_1914–d_1941 | **0.89904** (Kaggle) / {kg['local_public_WRMSSE_ours']:.5f} (our implementation) | 28-day moving average, local: {kg['local_public_WRMSSE_moving_average_28']:.3f} |
+| **Private** (`_evaluation`, official ranking) | d_1942–d_1969 | **0.69985** (Kaggle) | competition winner: 0.52043 |
+
+Our local implementation reproduces Kaggle's public score to four decimals (the residual comes from rounding the CSV to 4 decimals).
+This independently validates the WRMSSE code. The private score is a genuine out-of-sample result: those days' sales were not in any
+file we used. The gap to the winner (0.52) is consistent with the aggregate under-forecast discussed above and with our
+deliberately conservative setup (300k-row training sample, no bias correction, no multi-level reconciliation).
+
+""")
+w(f"""
 # 7. Metrics and stock policies
 
 * **WAPE** = Σ|y − ŷ| / Σ|y|, pooled over all evaluated rows, displayed as a percentage. A zero denominator returns
   NaN (tested) instead of using an epsilon. Per-group WAPEs in §8 are *subgroup* summaries, not the headline metric.
 * Supporting metrics: MAE, RMSE, bias = Σ(ŷ − y)/Σy, fill rate = Σmin(y, q)/Σy.
-* **Stocking cost — PROVISIONAL, not the official NSC.** cost = c_u·max(y − q, 0) + c_o·max(q − y, 0);
-  NSC_prov = Σ cost / Σ y, with c_u = {cu}, c_o = {co}. With c_u = c_o = 1 and q = ŷ this equals WAPE.
+* **NSC — Normalised Stocking Cost (official course definition, identical for every team).**
+  NSC = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy; equivalently cost = c_u·max(y − q, 0) + c_o·max(q − y, 0) per row;
+  NSC = Σ cost / Σ y, with c_u = {cu}, c_o = {co}. With c_u = c_o = 1 and q = ŷ this equals WAPE.
 
 **Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
 28-day standard deviation at the origin. k is chosen per model **on validation** from {cfg.policy['k_grid']} and then frozen.
@@ -306,23 +357,23 @@ Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand qua
 """)
 p = pol.copy()
 p["model"] = p["model"].map(D)
-w(md_table(p.rename(columns={"val_nsc_prov_baseline_q=yhat": "val cost q=ŷ", "val_nsc_prov_policy": "val cost policy",
+w(md_table(p.rename(columns={"val_nsc_baseline_q=yhat": "val cost q=ŷ", "val_nsc_policy": "val cost policy",
                              "k_selected": "k"}), "{:.4f}") + "\n\n")
-w(fig("policy_k_selection.png", "Choosing k on validation (provisional cost)."))
-sens_cols = sorted({c.split("ratio")[1].split("_")[0] for c in tm.columns if c.startswith("nsc_prov_ratio")}, key=float)
+w(fig("policy_k_selection.png", "Choosing k on validation (NSC)."))
+sens_cols = sorted({c.split("ratio")[1].split("_")[0] for c in tm.columns if c.startswith("nsc_ratio")}, key=float)
 srows = []
 for m in [pref, "random_forest", "baseline_moving_avg_28"]:
     for r in sens_cols:
         srows.append({"model": D[m], "c_u/c_o": r, "k (val)": spec["policy"]["k_by_ratio"][m][r],
-                      "test cost q=ŷ": tmi.loc[m, f"nsc_prov_ratio{r}_baseline"],
-                      "test cost policy": tmi.loc[m, f"nsc_prov_ratio{r}_policy"]})
+                      "test cost q=ŷ": tmi.loc[m, f"nsc_ratio{r}_baseline"],
+                      "test cost policy": tmi.loc[m, f"nsc_ratio{r}_policy"]})
 w("**Cost-ratio sensitivity (test; k chosen on validation for each ratio):**\n\n" + md_table(pd.DataFrame(srows), "{:.4f}") + "\n\n")
-gain = 1 - tmi.loc[pref, "nsc_prov_policy"] / tmi.loc[pref, "nsc_prov_baseline"]
-w(f"""For the preferred model, the policy lowers the provisional test cost from {tmi.loc[pref, 'nsc_prov_baseline']:.4f}
-to {tmi.loc[pref, 'nsc_prov_policy']:.4f} ({100 * gain:.1f}% lower) and raises the fill rate from
+gain = 1 - tmi.loc[pref, "nsc_policy"] / tmi.loc[pref, "nsc_baseline"]
+w(f"""For the preferred model, the policy lowers the test NSC from {tmi.loc[pref, 'nsc_baseline']:.4f}
+to {tmi.loc[pref, 'nsc_policy']:.4f} ({100 * gain:.1f}% lower) and raises the fill rate from
 {pct(tmi.loc[pref, 'fill_rate_baseline'])} to {pct(tmi.loc[pref, 'fill_rate_policy'])}. When shortages are not more expensive than excess
 (c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
-shortage cost, the larger the selected k. **All of these costs depend on the provisional cost definition.**
+shortage cost, the larger the selected k. The official setting is c_u/c_o = 2; the other ratios are a sensitivity check only.
 
 # 8. Additional analyses (A, C, E)
 
@@ -478,7 +529,7 @@ w(f"""
   level, not which rows are hard. AdaBoost is the model-specific exception: it over-forecasts everywhere (bias {pct(tmi.loc['adaboost', 'bias'])}).
 * **Christmas** (stores closed, near-zero actual sales) makes daily WAPE explode, because the denominator is a handful of units. There
   the comparison is about over-stocking in units. Actual sales were {xm.loc[pref, 'sum_actual']:.0f} units over {xm.loc[pref, 'n_rows']:,} series.
-  Total forecasts: XGBoost {xm_fc['xgboost']:,.0f}, {D[pref]} {xm_fc[pref]:,.0f}, CatBoost {xm_fc['catboost']:,.0f}, vs Random Forest
+  Total forecasts: XGBoost {xm_fc['xgboost']:,.0f}, {D[pref]} {xm_fc[pref]:,.0f}, PCA+LightGBM {xm_fc['pca_lightgbm']:,.0f}, vs Random Forest
   {xm_fc['random_forest']:,.0f}, Decision Tree {xm_fc['decision_tree']:,.0f} and the moving average {xm_fc['baseline_moving_avg_28']:,.0f}.
   The Tweedie boosters learned the known-in-advance Christmas flag from only 2 Christmas days in the 730-day training window; the sklearn trees did not. Other event days are only slightly harder than regular days.
   Weekends have the lowest WAPE (highest volumes). The hardest single series are mostly high-volume FOODS items
@@ -490,7 +541,7 @@ local events) cannot be verified with the available columns.
 # 9. User interface
 
 A Streamlit app (`app/streamlit_app.py`) integrated with the saved pipeline artifacts. It **never trains**. Pages:
-overview (split, headline results, pending clarifications), forecast & stock explorer (select store → department → product,
+overview (split, headline results, metric definitions), forecast & stock explorer (select store → department → product,
 history + backtest ŷ, q baseline, q policy, future forecasts, with forecast origin, information cutoff, model, policy and mode per row),
 **live inference** (computes features at the origin and runs the frozen model for any test-window date (backtest) or the 14 days after
 the data end (genuine future forecast); other dates are rejected), model comparison, analyses A/C/E, data & EDA with the
@@ -504,21 +555,22 @@ for s_ in shots:
 if not shots:
     w("*(screenshots not yet captured — run `.venv/bin/python scripts/ui_screenshots.py`)*\n\n")
 w(f"""
-# 10. Limitations and pending clarifications
+# 10. Limitations and clarifications
 
-1. **NSC (pending):** the official formula, cost coefficients and normalisation are not in the supplied problem statement.
-   All stocking costs are a provisional, configurable definition plus a sensitivity analysis. Switching to the official
-   definition needs no retraining, only the freeze (policy k), final-metric and report steps.
-2. **Boosting list (pending):** six variants are implemented provisionally. We do not claim the prescribed list is satisfied
-   until the instructor confirms it.
+1. **NSC**: the course staff supplied the official definition (c_u = 2, c_o = 1, divided by Σy). It is identical to the formula
+   implemented from the start, so all NSC values are unchanged; only the label changed.
+2. **Boosting set**: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. HistGradientBoosting and CatBoost, which
+   were run in an earlier version, were removed on that instruction (outputs archived in `results/full/archive_removed_models/`).
+   The selected model (lowest validation WAPE) is the same with or without them, so nothing was refitted or re-tested.
 3. **Refit interpretation:** the final models use development targets ≤ T − 14 (conservative). A less conservative reading
    (refit on all development targets) was not run.
 4. **Training sample:** all models train on the same 300k-row seeded sample (hardware limit for sklearn DT/RF/AdaBoost/GBR).
    Evaluation is never subsampled. The ablation and scaling experiments use smaller seeded subsets (stated above).
 5. **Price** is used only from completed weeks. Planned prices or promotions, if known in practice, could improve accuracy.
-6. **Run note:** the `final` stage's test evaluation completed and was saved, then the process was stopped by our 5 GB memory cap while building the
-   future forecasts. The test evaluation was **not** re-run. Future forecasts were produced by a separate `future`
-   stage (`results/full/run_metadata.json`).
+6. **Run history and reproducibility:** after the course staff's clarifications (official NSC; boosting set), the complete pipeline,
+   all 12 stages from data preparation to report, was re-run from scratch with unchanged settings (2026-11-19). Every validation and
+   test metric, and the Kaggle forecasts, were **identical** to the earlier run. So the test window was scored again only as an exact
+   reproduction; no choice was changed. All stages completed under the 5 GB memory cap (stage log: `results/full/run_metadata.json`).
 7. Single seed and single run per configuration; no confidence intervals on WAPE differences.
 
 # 11. Mapping to the marking scheme
@@ -528,8 +580,9 @@ w(f"""
 | EDA & preprocessing | 2 | §2, §3, §5; `src/rsp/eda.py`, `src/rsp/data.py`, `src/rsp/features.py` |
 | PCA | 1 | §6.3; PCA+Ridge and PCA+LightGBM vs the same regressors without PCA |
 | Random Forest | 1 | §6; `random_forest` |
-| Boosting (all prescribed types) | 2 | §6; six variants, **provisional pending the official list** |
+| Boosting (all prescribed types) | 2 | §6; AdaBoost, Gradient Boosting, XGBoost, LightGBM (set specified by the TA) |
 | Decision Tree | 1 | §6; `decision_tree` |
+| Supporting metric (TA: metrics of our choice) | — | §6.4: WRMSSE on the project protocol + Kaggle private 0.69985 |
 | Analysis A — feature ablation | 2 | §8A |
 | Analysis C — efficiency | 2 | §8C |
 | Analysis E — error analysis | 2 | §8E |
@@ -555,10 +608,10 @@ txt = txt.split(marker)[0].rstrip() + "\n\n"
 res = [marker, "",
        f"Full run, test window {split['test']['start_date']} → {split['test']['end_date']} "
        f"({cov['n_eval_rows']:,} rows, {cov['n_eval_series']:,} series; {cov['excluded_series']} excluded).", "",
-       "| model | validation WAPE | test WAPE | test bias | prov. cost q=ŷ | prov. cost policy | k |", "|---|---|---|---|---|---|---|"]
+       "| model | validation WAPE | test WAPE | test bias | NSC q=ŷ | NSC policy | k |", "|---|---|---|---|---|---|---|"]
 for m in tm["model"]:
     res.append(f"| {D[m]} | {pct(vsi.loc[m, 'val_wape'])} | {pct(tmi.loc[m, 'wape'])} | {pct(tmi.loc[m, 'bias'])} | "
-               f"{tmi.loc[m, 'nsc_prov_baseline']:.4f} | {tmi.loc[m, 'nsc_prov_policy']:.4f} | {tmi.loc[m, 'k_policy']} |")
+               f"{tmi.loc[m, 'nsc_baseline']:.4f} | {tmi.loc[m, 'nsc_policy']:.4f} | {tmi.loc[m, 'k_policy']} |")
 res += ["",
         f"* **Selected on validation:** {D[pref]}. On test it beats the best baseline ({D[best_base_test['model']]}, "
         f"{pct(best_base_test['wape'])}) by {100 * (best_base_test['wape'] - tmi.loc[pref, 'wape']):.1f} pp.",
@@ -569,7 +622,7 @@ res += ["",
         f"{eff.set_index('model').loc['gradient_boosting', 'final_fit_s']:.0f} s for worse accuracy; AdaBoost is both slow and inaccurate.",
         f"* **Errors:** relative error falls with demand level; spikes are ~all under-predicted; residuals of the ML models are "
         f"highly correlated (they fail on the same rows).",
-        "* All stocking costs are **provisional** (official NSC not supplied).", "",
+        "* NSC uses the official course definition (c_u = 2, c_o = 1, divided by Σy).", "",
         "Full tables, figures and interpretation: `reports/final_report.md` / `.pdf`."]
 wt.write_text(txt + "\n".join(res) + "\n")
 print("updated", wt)

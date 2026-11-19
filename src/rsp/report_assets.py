@@ -141,23 +141,23 @@ def build_report_assets(cfg: Config):
     pol_md = pol.copy()
     pol_md["display"] = pol_md["model"].map(M.DISPLAY)
     (td / "policy_selection.md").write_text(md_table(pol_md[["display", "val_wape", "k_selected",
-                                                             "val_nsc_prov_baseline_q=yhat", "val_nsc_prov_policy"]]))
+                                                             "val_nsc_baseline_q=yhat", "val_nsc_policy"]]))
     fig, ax = plt.subplots(figsize=(6.5, 3.6))
     spec = load_json(res / "frozen_spec.json") if (res / "frozen_spec.json").exists() else None
     pref = spec["preferred_model"] if spec else pol.iloc[0]["model"]
     for i, m in enumerate([pref, "baseline_moving_avg_28"]):
         k = pd.read_csv(res / "validation" / f"policy_k_curve_{m}.csv")
-        ax.plot(k["k"], k["nsc_prov"], marker="o", ms=4, color=SERIES[0] if i == 0 else NEUTRAL, label=M.DISPLAY[m])
+        ax.plot(k["k"], k["nsc"], marker="o", ms=4, color=SERIES[0] if i == 0 else NEUTRAL, label=M.DISPLAY[m])
     ax.set_xlabel("safety factor k  (q = ŷ + k·σ28)")
-    ax.set_ylabel("provisional stocking cost (validation)")
-    ax.set_title(f"Choosing k on validation (c_u={cfg.cost['c_u']}, c_o={cfg.cost['c_o']}; PROVISIONAL cost)")
+    ax.set_ylabel("NSC on validation (lower is better)")
+    ax.set_title(f"Choosing k on validation (c_u={cfg.cost['c_u']}, c_o={cfg.cost['c_o']})")
     ax.legend()
     save(fig, fd / "policy_k_selection.png")
 
     # ---- final test ----
     if (res / "final" / "test_metrics.csv").exists():
         tm = pd.read_csv(res / "final" / "test_metrics.csv")
-        cols = ["display", "wape", "mae", "rmse", "bias", "nsc_prov_baseline", "nsc_prov_policy", "k_policy",
+        cols = ["display", "wape", "mae", "rmse", "bias", "nsc_baseline", "nsc_policy", "k_policy",
                 "fill_rate_baseline", "fill_rate_policy"]
         tmd = tm[cols].copy()
         for c in ("wape", "bias", "fill_rate_baseline", "fill_rate_policy"):
@@ -165,14 +165,14 @@ def build_report_assets(cfg: Config):
         (td / "test_metrics.md").write_text(md_table(tmd, "{:.3f}"))
         _bar(tm.rename(columns={"wape": "test_wape"}), "test_wape", fd / "benchmark_test_wape.png",
              "Final TEST WAPE by model (frozen configurations, single evaluation)")
-        sens_cols = [c for c in tm.columns if c.startswith("nsc_prov_ratio")]
+        sens_cols = [c for c in tm.columns if c.startswith("nsc_ratio")]
         if sens_cols:
             rows = []
             for r in cfg.cost["sensitivity_ratios"]:
-                r = str(float(r)) if f"nsc_prov_ratio{float(r)}_baseline" in tm.columns else str(r)
+                r = str(float(r)) if f"nsc_ratio{float(r)}_baseline" in tm.columns else str(r)
                 for _, x in tm.iterrows():
-                    rows.append({"model": x["display"], "c_u/c_o": r, "q=ŷ": x[f"nsc_prov_ratio{r}_baseline"],
-                                 "q=ŷ+kσ": x[f"nsc_prov_ratio{r}_policy"]})
+                    rows.append({"model": x["display"], "c_u/c_o": r, "q=ŷ": x[f"nsc_ratio{r}_baseline"],
+                                 "q=ŷ+kσ": x[f"nsc_ratio{r}_policy"]})
             sens = pd.DataFrame(rows)
             sens.to_csv(td / "cost_sensitivity_test.csv", index=False)
             piv = sens[sens["model"].isin([M.DISPLAY[pref], M.DISPLAY["baseline_moving_avg_28"]])]
@@ -220,15 +220,13 @@ def _bar(df, col, path, title):
 def _importances(cfg, fd, td):
     """Built-in importances of the final tree models, summed per feature group and normalised."""
     rows = []
-    for m in ["decision_tree", "random_forest", "adaboost", "gradient_boosting", "xgboost", "lightgbm", "catboost"]:
+    for m in ["decision_tree", "random_forest", "adaboost", "gradient_boosting", "xgboost", "lightgbm"]:
         p = cfg.models_out / "final" / f"{m}.joblib"
         if not p.exists():
             continue
         mod = joblib.load(p)
         if m == "lightgbm":
             imp = mod.booster_.feature_importance(importance_type="gain")
-        elif m == "catboost":
-            imp = mod.get_feature_importance()
         else:
             imp = mod.feature_importances_
         imp = np.asarray(imp, float)

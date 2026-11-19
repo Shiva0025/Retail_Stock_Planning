@@ -15,7 +15,7 @@ import traceback
 from .config import load_config, setup_logging, update_run_status
 
 STAGES = ["prepare", "eda", "tune", "ablation", "efficiency_scaling", "freeze", "final", "future", "efficiency",
-          "errors", "report"]
+          "errors", "wrmsse", "report"]
 
 
 def run_stage(stage: str, cfg, args):
@@ -49,6 +49,9 @@ def run_stage(stage: str, cfg, args):
     if stage == "errors":
         from .analysis.errors import run_errors
         return run_errors(cfg)
+    if stage == "wrmsse":
+        from .analysis.wrmsse_eval import run_wrmsse
+        return run_wrmsse(cfg)
     if stage == "report":
         from .report_assets import build_report_assets
         return build_report_assets(cfg)

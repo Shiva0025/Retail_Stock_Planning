@@ -52,7 +52,7 @@ flowchart TD
   D[4. Column availability audit<br/>static / known-in-advance / outcome-like] --> E
   E[5. Leakage-safe features at origin t-14<br/>out: feature matrices] --> F
   F[6. Chronological validation & tuning<br/>fit on targets ≤ V-14, score on validation window] --> G
-  G[7. Model benchmarking<br/>DT, RF, 6 boosting, PCA pipelines, baselines] --> H
+  G[7. Model benchmarking<br/>DT, RF, 4 boosting, PCA pipelines, baselines] --> H
   H[8. Stock-policy selection on validation<br/>q = ŷ baseline vs safety-stock policy] --> I
   I[9. Three analyses on validation<br/>A ablation · C efficiency · E error] --> J
   J[10. FREEZE spec → refit on dev targets ≤ T-14<br/>single final test evaluation] --> K
@@ -143,14 +143,17 @@ no fitted statistics): missing lags → expanding mean at origin → 0; a
 `item_id` is not used as a raw categorical (3,049 levels; identity is already
 carried by the series' own lag/rolling features). No target encoding is used.
 
-## 5. Models [official list + our provisional boosting list]
+## 5. Models [official list + boosting set]
+
+> **Update (after implementation):** the TA specified the boosting set as AdaBoost, Gradient Boosting, XGBoost and LightGBM;
+> HistGradientBoosting and CatBoost (in the original plan below) were removed. The official NSC definition equals §6's formula.
 
 | Family | Implementation |
 |---|---|
 | Baselines | seasonal naive ŷ = y[t−14]; moving average ŷ = mean y over the 28 days ending t−14 |
 | Decision Tree [official] | `sklearn.tree.DecisionTreeRegressor` |
 | Random Forest [official] | `sklearn.ensemble.RandomForestRegressor` |
-| Boosting [official, list unspecified] | **provisional**: AdaBoost (`AdaBoostRegressor`), Gradient Boosting (`GradientBoostingRegressor`), Histogram GB (`HistGradientBoostingRegressor`), XGBoost, LightGBM, CatBoost |
+| Boosting [official, list unspecified at planning time] | **planned (later reduced by the TA, see note above)**: AdaBoost (`AdaBoostRegressor`), Gradient Boosting (`GradientBoostingRegressor`), Histogram GB (`HistGradientBoostingRegressor`), XGBoost, LightGBM, CatBoost |
 | PCA [official] | StandardScaler → PCA (numeric features) + one-hot static/calendar → Ridge; and the same with LightGBM. Each compared with the identical regressor **without** PCA. |
 
 All trained on the **same** sampled training rows, scored on the **same**
@@ -162,7 +165,7 @@ Forecasts are clipped at 0 (sales cannot be negative) for every model.
 - **WAPE** = Σ|y − ŷ| / Σ|y|, pooled over all evaluated rows, shown as a
   percentage. If Σ|y| = 0 the function returns NaN and reports it (no epsilon).
 - Supporting: MAE, RMSE, bias (Σ(ŷ−y)/Σy).
-- **Stocking cost — PROVISIONAL, not official NSC** (formula absent from the PDF):
+- **Stocking cost (planned as provisional; later confirmed as the official NSC by the course staff):**
   `cost = c_u·max(y−q,0) + c_o·max(q−y,0)`, `NSC_prov = Σcost / Σy`.
   Defaults c_u = 2 (lost sale), c_o = 1 (excess unit) — configurable; a
   sensitivity table across cost ratios is reported.

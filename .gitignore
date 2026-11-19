@@ -11,3 +11,5 @@ __pycache__/
 *.egg-info/
 # smoke outputs are disposable; full-run results/ (small CSV/JSON) and reports/ are kept
 results/smoke/
+kaggle/submission.csv
+archive/

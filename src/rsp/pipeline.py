@@ -22,7 +22,7 @@ from . import models as M
 from .config import Config, load_json, save_json, update_run_status
 from .data import M5Data, load_data
 from .features import ALL_FEATURES, FeatureBuilder, fallback_flags, sample_training_pairs, window_days
-from .metrics import stocking_cost_provisional, summarize, wape
+from .metrics import nsc, summarize, wape
 from .policy import q_baseline, q_safety, select_k
 
 log = logging.getLogger("rsp.pipeline")
@@ -264,8 +264,8 @@ def freeze(cfg: Config):
         ks[m] = k
         tab.assign(model=m).to_csv(cfg.results / "validation" / f"policy_k_curve_{m}.csv", index=False)
         pol_rows.append({"model": m, "val_wape": wape(va.y, yhat), "k_selected": k,
-                         "val_nsc_prov_baseline_q=yhat": stocking_cost_provisional(va.y, yhat, c_u, c_o),
-                         "val_nsc_prov_policy": stocking_cost_provisional(va.y, q_safety(yhat, sigma, k), c_u, c_o)})
+                         "val_nsc_baseline_q=yhat": nsc(va.y, yhat, c_u, c_o),
+                         "val_nsc_policy": nsc(va.y, q_safety(yhat, sigma, k), c_u, c_o)})
         for r in cfg.cost["sensitivity_ratios"]:
             kr, _ = select_k(va.y, yhat, sigma, cfg.policy["k_grid"], float(r), 1.0)
             sens_rows.append({"model": m, "c_u_over_c_o": r, "k_selected_on_val": kr})
@@ -278,7 +278,7 @@ def freeze(cfg: Config):
         "frozen": True, "frozen_at": time.strftime("%Y-%m-%d %H:%M:%S"), "run_name": cfg.run_name,
         "selection_rule": "lowest pooled validation WAPE among ML models (baselines reported for reference)",
         "preferred_model": preferred, "features": ALL_FEATURES, "best_params": best,
-        "policy": {"type": "q = max(0, y_hat + k * rstd_28)", "k_by_model": ks, "cost_provisional": cfg.cost,
+        "policy": {"type": "q = max(0, y_hat + k * rstd_28)", "k_by_model": ks, "cost": cfg.cost,
                    "k_by_ratio": {m: dict(zip(g["c_u_over_c_o"].astype(str), g["k_selected_on_val"]))
                                   for m, g in sens.groupby("model")}},
         "training": {"window_days": cfg.training["window_days"], "n_rows": cfg.training["n_rows"],
@@ -347,11 +347,11 @@ def final(cfg: Config, force: bool = False):
                     "n_features": len(tr.features), "threads": M.THREADS.get(name, 1)})
         # cost-ratio sensitivity: k chosen on validation for each ratio, applied once here
         for r, kr in spec["policy"]["k_by_ratio"][name].items():
-            met[f"nsc_prov_ratio{r}_baseline"] = stocking_cost_provisional(te.y, yhat, float(r), 1.0)
-            met[f"nsc_prov_ratio{r}_policy"] = stocking_cost_provisional(te.y, q_safety(yhat, sigma, kr), float(r), 1.0)
+            met[f"nsc_ratio{r}_baseline"] = nsc(te.y, yhat, float(r), 1.0)
+            met[f"nsc_ratio{r}_policy"] = nsc(te.y, q_safety(yhat, sigma, kr), float(r), 1.0)
         rows.append(met)
-        log.info("TEST %-26s WAPE=%.4f  NSC_prov base=%.4f policy=%.4f", name, met["wape"],
-                 met["nsc_prov_baseline"], met["nsc_prov_policy"])
+        log.info("TEST %-26s WAPE=%.4f  NSC base=%.4f policy=%.4f", name, met["wape"],
+                 met["nsc_baseline"], met["nsc_policy"])
         pred = id_frame.copy()
         pred["model"] = name
         pred["y_hat"] = yhat

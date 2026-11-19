@@ -12,15 +12,15 @@ All numbers are in `reports/final_report.md` (§ given per slide). Use them as s
 | 6 | 14-day rule in features | timeline diagram + worked example FOODS_3_090_CA_3 (9 zero days, then 55 units) | §5, walkthrough §4 |
 | 7 | Column audit | static / known-in-advance / outcome-like; why price is treated as outcome-like | §3 |
 | 8 | Leakage proof | perturb all sales and prices after the origin → bit-identical prediction (test) | §4 |
-| 9 | Models | 2 baselines, DT, RF, 6 boosting (provisional list), Ridge, PCA pipelines; same rows and grids | §6 |
+| 9 | Models | 2 baselines, DT, RF, 4 boosting (AdaBoost, Gradient Boosting, XGBoost, LightGBM; set specified by the TA), Ridge, PCA pipelines; same rows and grids | §6 |
 | 10 | Results | validation and test WAPE bars; val vs test ranking | §6.1–6.2 |
 | 11 | PCA | explained variance, component sweep, "same regressor without PCA" | §6.3 |
-| 12 | Stock policy | q = ŷ vs ŷ + kσ; k chosen on validation; cost-ratio sensitivity; **NSC provisional** | §7 |
+| 12 | Stock policy | q = ŷ vs ŷ + kσ; k chosen on validation; cost-ratio sensitivity; **NSC** (official: c_u = 2, c_o = 1) | §7 |
 | 13 | Analysis A | ablation heatmap: rolling stats ≫ others; lags redundant | §8A |
 | 14 | Analysis C | accuracy vs cost scatter; LightGBM best on both axes; sklearn GBR/AdaBoost costly | §8C |
 | 15 | Analysis E | demand-level heatmap, under-prediction on spikes, Christmas, correlated residuals | §8E |
 | 16 | UI | screenshots, then live demo | §9 |
-| 17 | Limitations & pending | NSC formula, boosting list, refit interpretation, 300k training sample | §10 |
+| 17 | Limitations | refit interpretation, 300k training sample, WAPE- vs WRMSSE-optimal models | §10 |
 
 ## Demo sequence (≈ 4 min, reproducible)
 
@@ -28,7 +28,7 @@ Start before the talk (artifacts already exist; nothing trains):
 ```bash
 .venv/bin/streamlit run app/streamlit_app.py
 ```
-1. **Overview** (`?page=0`): split dates, n_test = 194, 5,909,434 evaluated rows, the 29 excluded series, the headline table, the pending-clarification banner.
+1. **Overview** (`?page=0`): split dates, n_test = 194, 5,909,434 evaluated rows, the 29 excluded series, the headline table, the metric definitions.
 2. **Forecast & stock explorer** (`?page=1`): store CA_3 → FOODS_3 → FOODS_3_090. Show the stock-out gap, then the backtest ŷ (blue) vs policy q (orange), and the dashed line where future forecasts start. Point at the columns *forecast_origin*, *information cutoff* and *mode*.
 3. **Live inference** (`?page=2`): FOODS_3_090_CA_3_evaluation, LightGBM.
    * target 2016-06-05 → "genuine future forecast", no actual;

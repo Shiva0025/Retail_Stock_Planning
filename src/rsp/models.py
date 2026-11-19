@@ -4,9 +4,9 @@ Every model consumes the same feature matrix (numpy float32, columns = `features
 non-negative forecasts: predictions are clipped at 0 for ALL models (units sold cannot be
 negative); this is the only post-processing applied to y_hat.
 
-Boosting: the marking scheme says "all prescribed types" but the supplied documents contain no
-list. PROVISIONAL set implemented: AdaBoost, Gradient Boosting (classic), Histogram Gradient
-Boosting, XGBoost, LightGBM, CatBoost.
+Boosting: the marking scheme says "all prescribed types"; the TA specified the set to use:
+AdaBoost, Gradient Boosting, XGBoost and LightGBM. (HistGradientBoosting and CatBoost were run in an
+earlier version and removed on the TA's instruction; their outputs are archived, not reported.)
 
 PCA is a dimensionality-reduction step, not a regressor, so it is benchmarked as a pipeline:
   numeric block -> log1p -> StandardScaler -> PCA(k)   (fitted on training rows only)
@@ -34,7 +34,7 @@ from .features import BINARY_FEATURES, NUMERIC_FEATURES, ONEHOT_FEATURES
 N_JOBS = int(os.environ.get("RSP_N_JOBS", max(1, (os.cpu_count() or 1) - 4)))
 PREDICT_CHUNK = 250_000   # rows per predict call: bounds the temporary memory of large ensembles
 
-BOOSTING = ["adaboost", "gradient_boosting", "hist_gradient_boosting", "xgboost", "lightgbm", "catboost"]
+BOOSTING = ["adaboost", "gradient_boosting", "xgboost", "lightgbm"]   # boosting set confirmed by the TA
 TREE_MODELS = ["decision_tree", "random_forest"] + BOOSTING
 LINEAR_MODELS = ["ridge", "pca_ridge"]
 PCA_MODELS = ["pca_ridge", "pca_lightgbm"]
@@ -45,14 +45,12 @@ DISPLAY = {
     "baseline_seasonal_naive_14": "Seasonal naive y[t-14]",
     "baseline_moving_avg_28": "Moving average (28d to t-14)",
     "decision_tree": "Decision Tree", "random_forest": "Random Forest", "adaboost": "AdaBoost",
-    "gradient_boosting": "Gradient Boosting", "hist_gradient_boosting": "Hist Gradient Boosting",
-    "xgboost": "XGBoost", "lightgbm": "LightGBM", "catboost": "CatBoost", "ridge": "Ridge (no PCA)",
+    "gradient_boosting": "Gradient Boosting", "xgboost": "XGBoost", "lightgbm": "LightGBM", "ridge": "Ridge (no PCA)",
     "pca_ridge": "PCA + Ridge", "pca_lightgbm": "PCA + LightGBM",
 }
 # threads each implementation actually uses (sklearn DT / AdaBoost / GBR are single-threaded)
 THREADS = {"decision_tree": 1, "random_forest": N_JOBS, "adaboost": 1, "gradient_boosting": 1,
-           "hist_gradient_boosting": N_JOBS, "xgboost": N_JOBS, "lightgbm": N_JOBS, "catboost": N_JOBS,
-           "ridge": 1, "pca_ridge": 1, "pca_lightgbm": N_JOBS}
+           "xgboost": N_JOBS, "lightgbm": N_JOBS, "ridge": 1, "pca_ridge": 1, "pca_lightgbm": N_JOBS}
 
 
 def _cols(features, subset):
@@ -88,17 +86,12 @@ def make_model(name: str, params: dict, features: list[str], seed: int):
         return AdaBoostRegressor(estimator=base, random_state=seed, **p)
     if name == "gradient_boosting":
         return GradientBoostingRegressor(random_state=seed, **p)
-    if name == "hist_gradient_boosting":
-        return HistGradientBoostingRegressor(random_state=seed, early_stopping=False, **p)
     if name == "xgboost":
         from xgboost import XGBRegressor
         return XGBRegressor(random_state=seed, n_jobs=N_JOBS, tree_method="hist", **p)
     if name == "lightgbm":
         from lightgbm import LGBMRegressor
         return LGBMRegressor(random_state=seed, n_jobs=N_JOBS, verbose=-1, **p)
-    if name == "catboost":
-        from catboost import CatBoostRegressor
-        return CatBoostRegressor(random_seed=seed, thread_count=N_JOBS, verbose=0, allow_writing_files=False, **p)
     if name == "ridge":
         return Pipeline([("prep", preprocessor(features, None, True, seed, use_pca=False)),
                          ("reg", Ridge(alpha=p["alpha"]))])

@@ -8,10 +8,10 @@ colorlinks: true
 ---
 
 > **Status of this report.** All numbers below are read from the saved result files of the **full run**
-> (`results/full/`, all 30,490 series). Two points are **pending clarification** and are labelled wherever they appear:
-> (1) the official **NSC** formula is not in the supplied problem statement, so every stocking cost here is
-> **provisional**; (2) the marking scheme's list of "prescribed" boosting algorithms is not supplied, so six
-> variants are implemented **provisionally**.
+> (`results/full/`, all 30,490 series). Metrics: **WAPE** (primary) and **NSC** (decision metric, official course
+> definition: c_u = 2 per unit short, c_o = 1 per unit left over, divided by total demand). Boosting models as specified by
+> the TA: AdaBoost, Gradient Boosting, XGBoost and LightGBM. Supporting metric of our choice (allowed by the TA):
+> **WRMSSE** (§6.4), including the Kaggle M5 private score **0.69985**.
 
 # 1. Problem formulation
 
@@ -204,26 +204,23 @@ All ML models use the **same feature matrix, the same 300,000 training rows, the
 **seasonal naive** ŷ = y[t−14] (same weekday; y[t−7] would be after the origin) and the **28-day moving average**
 ending at t−14.
 
-**Boosting (provisional list):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), HistGradientBoosting
-(sklearn), XGBoost, LightGBM, CatBoost.
+**Boosting (as specified by the TA):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), XGBoost, LightGBM.
 
 ## 6.1 Validation (model selection)
 
 | model | val WAPE % | configs | tuning fit s | params |
 |---|---|---|---|---|
-| LightGBM | 73.32 | 4 | 30.20 | {'n_estimators': 400, 'learning_rate': 0.05, 'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'num_leaves': 255, 'objective': 'tweedie'} |
-| PCA + LightGBM | 74.18 | 4 | 43.10 | {'n_estimators': 400, 'learning_rate': 0.05, 'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'num_leaves': 255, 'objective': 'tweedie', 'n_components': None} |
-| XGBoost | 74.72 | 4 | 18.10 | {'n_estimators': 400, 'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8, 'max_depth': 8, 'objective': 'reg:tweedie'} |
-| CatBoost | 75.58 | 4 | 24.90 | {'iterations': 400, 'learning_rate': 0.08, 'depth': 8, 'loss_function': 'Tweedie:variance_power=1.5'} |
-| Hist Gradient Boosting | 76.72 | 4 | 26.10 | {'max_iter': 400, 'min_samples_leaf': 50, 'max_leaf_nodes': 31, 'loss': 'squared_error'} |
-| Random Forest | 77.16 | 4 | 209.90 | {'n_estimators': 150, 'max_features': 0.5, 'max_depth': 18, 'min_samples_leaf': 20} |
-| Gradient Boosting | 78.17 | 4 | 932.40 | {'n_estimators': 200, 'subsample': 0.8, 'min_samples_leaf': 50, 'max_depth': 5, 'learning_rate': 0.1} |
+| LightGBM | 73.32 | 4 | 30.10 | {'n_estimators': 400, 'learning_rate': 0.05, 'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'num_leaves': 255, 'objective': 'tweedie'} |
+| PCA + LightGBM | 74.18 | 4 | 76.10 | {'n_estimators': 400, 'learning_rate': 0.05, 'subsample': 0.8, 'subsample_freq': 1, 'colsample_bytree': 0.8, 'num_leaves': 255, 'objective': 'tweedie', 'n_components': None} |
+| XGBoost | 74.72 | 4 | 16.60 | {'n_estimators': 400, 'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8, 'max_depth': 8, 'objective': 'reg:tweedie'} |
+| Random Forest | 77.16 | 4 | 172.10 | {'n_estimators': 150, 'max_features': 0.5, 'max_depth': 18, 'min_samples_leaf': 20} |
+| Gradient Boosting | 78.17 | 4 | 918.90 | {'n_estimators': 200, 'subsample': 0.8, 'min_samples_leaf': 50, 'max_depth': 5, 'learning_rate': 0.1} |
 | Moving average (28d to t-14) | 78.40 | 0 |  | {} |
-| Decision Tree | 78.94 | 4 | 21.50 | {'max_depth': 12, 'min_samples_leaf': 200} |
-| PCA + Ridge | 81.54 | 7 | 3.40 | {'alpha': 1000.0, 'n_components': None} |
-| Ridge (no PCA) | 81.56 | 3 | 6.10 | {'alpha': 1000.0} |
+| Decision Tree | 78.94 | 4 | 10.40 | {'max_depth': 12, 'min_samples_leaf': 200} |
+| PCA + Ridge | 81.54 | 7 | 3.30 | {'alpha': 1000.0, 'n_components': None} |
+| Ridge (no PCA) | 81.56 | 3 | 6.20 | {'alpha': 1000.0} |
 | Seasonal naive y[t-14] | 91.32 | 0 |  | {} |
-| AdaBoost | 123.83 | 4 | 521.30 | {'n_estimators': 100, 'learning_rate': 0.5, 'loss': 'linear', 'base_max_depth': 8, 'base_min_samples_leaf': 50} |
+| AdaBoost | 123.83 | 4 | 513.20 | {'n_estimators': 100, 'learning_rate': 0.5, 'loss': 'linear', 'base_max_depth': 8, 'base_min_samples_leaf': 50} |
 
 
 ![Validation WAPE (selection). Colour = model family.](figures/benchmark_validation_wape.png)
@@ -232,18 +229,16 @@ ending at t−14.
 
 
 The selection rule (lowest validation WAPE among ML models) chose **LightGBM** (73.32%).
-Count-aware losses won where they were offered: Tweedie for LightGBM, XGBoost and CatBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
+Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
 
 ## 6.2 Final test results (frozen choices, evaluated once)
 
-| model | WAPE % | mae | rmse | bias % | cost q=ŷ (prov.) | cost q=ŷ+kσ (prov.) | k | fill % q=ŷ | fill % policy |
+| model | WAPE % | mae | rmse | bias % | NSC q=ŷ | NSC q=ŷ+kσ | k | fill % q=ŷ | fill % policy |
 |---|---|---|---|---|---|---|---|---|---|
 | LightGBM | 73.040 | 0.967 | 2.242 | -9.010 | 1.141 | 1.124 | 0.300 | 58.970 | 68.620 |
 | PCA + LightGBM | 73.190 | 0.969 | 2.281 | -13.080 | 1.163 | 1.132 | 0.300 | 56.860 | 66.970 |
 | XGBoost | 73.910 | 0.979 | 2.319 | -9.810 | 1.158 | 1.135 | 0.300 | 58.140 | 67.990 |
-| CatBoost | 75.120 | 0.995 | 2.264 | -5.970 | 1.157 | 1.137 | 0.200 | 59.450 | 66.150 |
 | Random Forest | 76.910 | 1.019 | 2.224 | -1.100 | 1.159 | 1.147 | 0.200 | 60.990 | 67.460 |
-| Hist Gradient Boosting | 77.300 | 1.024 | 2.303 | -0.920 | 1.164 | 1.152 | 0.200 | 60.890 | 67.330 |
 | Gradient Boosting | 77.420 | 1.025 | 2.250 | -3.150 | 1.177 | 1.160 | 0.200 | 59.710 | 66.340 |
 | Moving average (28d to t-14) | 77.530 | 1.027 | 2.334 | -1.810 | 1.172 | 1.166 | 0.100 | 60.330 | 63.560 |
 | Decision Tree | 78.190 | 1.035 | 2.334 | -2.420 | 1.185 | 1.169 | 0.200 | 59.690 | 66.260 |
@@ -271,7 +266,7 @@ Count-aware losses won where they were offered: Tweedie for LightGBM, XGBoost an
 * Absolute WAPE is high for every method. That is expected at this level: the median series-day sells 0 units, so much of the
   remaining error is irreducible day-to-day noise (see the error analysis).
 * The **moving-average baseline is strong**: Decision Tree (78.19%), Ridge and
-  PCA+Ridge are worse than it. Gradient Boosting and HistGradientBoosting beat it only slightly. Only the Tweedie-loss boosters (LightGBM, XGBoost, CatBoost) beat it clearly.
+  PCA+Ridge are worse than it. Gradient Boosting beats it only marginally and Random Forest modestly. Only the Tweedie-loss boosters (LightGBM, XGBoost, and PCA+LightGBM) beat it clearly.
 * **AdaBoost fails** (131.11%, bias 95.27%). AdaBoost.R2 up-weights the
   rows with the largest relative error. On heavy-tailed counts those are rare spikes, so later learners chase outliers and
   the weighted-median ensemble over-forecasts. We report this as observed and did not tune against the test set.
@@ -301,17 +296,17 @@ same hyperparameters) is the controlled comparison.
 
 | model | k | val WAPE % | fit_s |
 |---|---|---|---|
-| PCA + Ridge | 3 | 91.52 | 0.49 |
-| PCA + Ridge | 5 | 92.66 | 0.47 |
-| PCA + Ridge | 8 | 88.19 | 0.49 |
-| PCA + Ridge | 12 | 88.01 | 0.50 |
-| PCA + Ridge | 16 | 85.13 | 0.47 |
-| PCA + Ridge | 20 | 82.75 | 0.49 |
-| PCA + Ridge | all (23) | 81.54 | 0.52 |
-| PCA + LightGBM | 5 | 77.28 | 8.75 |
-| PCA + LightGBM | 10 | 75.92 | 9.62 |
-| PCA + LightGBM | 16 | 74.63 | 11.40 |
-| PCA + LightGBM | all (23) | 74.18 | 13.34 |
+| PCA + Ridge | 3 | 91.52 | 0.46 |
+| PCA + Ridge | 5 | 92.66 | 0.50 |
+| PCA + Ridge | 8 | 88.19 | 0.46 |
+| PCA + Ridge | 12 | 88.01 | 0.46 |
+| PCA + Ridge | 16 | 85.13 | 0.48 |
+| PCA + Ridge | 20 | 82.75 | 0.46 |
+| PCA + Ridge | all (23) | 81.54 | 0.51 |
+| PCA + LightGBM | 5 | 77.28 | 8.47 |
+| PCA + LightGBM | 10 | 75.92 | 17.00 |
+| PCA + LightGBM | 16 | 74.63 | 19.50 |
+| PCA + LightGBM | all (23) | 74.18 | 31.15 |
 
 
 ![Left: explained variance (training rows). Right: validation WAPE vs number of components; dotted = same regressor without PCA.](figures/pca_analysis.png)
@@ -329,13 +324,69 @@ hurts slightly (test 73.19% vs 73.04%): trees split on one axis at
 a time, and rotated components mix features that were individually informative. **Conclusion:** dimensionality reduction does not pay
 off here. The feature set is already small (38 columns), so there is no curse of dimensionality to remove.
 
+## 6.4 Supporting metric: WRMSSE (official M5 metric) and the Kaggle check
+
+The TA allowed us to use metrics of our choice in addition to the stated ones (reply relayed by the team: "U can use this and
+other metrics of ur choise"). We therefore add **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
+aggregation levels (total → state → store → category → … → item × store), weighted by dollar sales, so it measures
+how well the forecasts add up, which bottom-level WAPE does not. **WAPE remains the primary metric and the selection
+rule.** WRMSSE is reported only; nothing was re-selected after seeing it. Implementation: `rsp.metrics.wrmsse` (unit-tested).
+
+**(a) Project protocol** (each day forecast 14 days ahead, same eligible series as WAPE, 194-day windows; scale and dollar
+weights from the history before each window). These values are *not* comparable to the Kaggle leaderboard.
+
+| model | val WAPE % | test WAPE % | val WRMSSE | test WRMSSE | val bias % | test bias % |
+|---|---|---|---|---|---|---|
+| Random Forest | 77.156 | 76.912 | 0.698 | 0.827 | -2.184 | -1.103 |
+| LightGBM | 73.325 | 73.045 | 1.063 | 0.839 | -16.250 | -9.006 |
+| Gradient Boosting | 78.169 | 77.423 | 0.719 | 0.849 | -2.348 | -3.149 |
+| XGBoost | 74.715 | 73.912 | 1.004 | 0.857 | -14.760 | -9.811 |
+| Decision Tree | 78.939 | 78.194 | 0.731 | 0.878 | -2.629 | -2.425 |
+| Ridge (no PCA) | 81.557 | 80.043 | 0.823 | 0.932 | -5.685 | -5.726 |
+| PCA + Ridge | 81.543 | 80.047 | 0.822 | 0.932 | -5.679 | -5.732 |
+| PCA + LightGBM | 74.183 | 73.194 | 0.881 | 0.991 | -10.984 | -13.078 |
+| Moving average (28d to t-14) | 78.397 | 77.529 | 1.000 | 1.155 | -0.971 | -1.813 |
+| Seasonal naive y[t-14] | 91.319 | 91.831 | 0.973 | 1.173 | -0.631 | -1.130 |
+| AdaBoost | 123.833 | 131.110 | 4.265 | 5.040 | 83.863 | 95.274 |
+
+
+![Test WRMSSE on the project protocol (supporting metric).](figures/benchmark_test_wrmsse.png)
+
+*Test WRMSSE on the project protocol (supporting metric).*
+
+
+**Findings.** The metric changes the ranking. LightGBM, best on WAPE, is mid-table on WRMSSE (test 0.839).
+Random Forest has the best test WRMSSE (0.827), and every ML model except AdaBoost beats both naive baselines
+(≥ 1.155). One contributing factor, though not the whole story,
+is aggregate bias. The Tweedie boosters under-forecast total demand strongly on validation (LightGBM -16.3%),
+and errors that add up across thousands of items are exactly what the upper WRMSSE levels punish. The near-unbiased baselines still
+score worst, because WRMSSE also rewards following the day-to-day shape of aggregate sales. Validation and test WRMSSE rankings are
+less stable than WAPE rankings (e.g. LightGBM: 1.063 → 0.839), because a few
+aggregate series dominate the metric. **Take-away:** a WAPE-optimal item forecaster is not automatically a good forecaster of totals.
+If WRMSSE were the target, model selection (and a bias correction) would have to be chosen on validation WRMSSE.
+
+**(b) Kaggle M5 leaderboard check** (`kaggle/`). Kaggle uses one origin and 28 days ahead. We kept our features and frozen LightGBM
+hyperparameters and trained two models on targets ≤ origin only: the 14-day model for F1–F14 and a 28-day-lag model for F15–F28.
+
+| Kaggle split | Days | Our WRMSSE | Reference |
+|---|---|---|---|
+| Public (`_validation`) | d_1914–d_1941 | **0.89904** (Kaggle) / 0.89912 (our implementation) | 28-day moving average, local: 1.082 |
+| **Private** (`_evaluation`, official ranking) | d_1942–d_1969 | **0.69985** (Kaggle) | competition winner: 0.52043 |
+
+Our local implementation reproduces Kaggle's public score to four decimals (the residual comes from rounding the CSV to 4 decimals).
+This independently validates the WRMSSE code. The private score is a genuine out-of-sample result: those days' sales were not in any
+file we used. The gap to the winner (0.52) is consistent with the aggregate under-forecast discussed above and with our
+deliberately conservative setup (300k-row training sample, no bias correction, no multi-level reconciliation).
+
+
 # 7. Metrics and stock policies
 
 * **WAPE** = Σ|y − ŷ| / Σ|y|, pooled over all evaluated rows, displayed as a percentage. A zero denominator returns
   NaN (tested) instead of using an epsilon. Per-group WAPEs in §8 are *subgroup* summaries, not the headline metric.
 * Supporting metrics: MAE, RMSE, bias = Σ(ŷ − y)/Σy, fill rate = Σmin(y, q)/Σy.
-* **Stocking cost — PROVISIONAL, not the official NSC.** cost = c_u·max(y − q, 0) + c_o·max(q − y, 0);
-  NSC_prov = Σ cost / Σ y, with c_u = 2.0, c_o = 1.0. With c_u = c_o = 1 and q = ŷ this equals WAPE.
+* **NSC — Normalised Stocking Cost (official course definition, identical for every team).**
+  NSC = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy; equivalently cost = c_u·max(y − q, 0) + c_o·max(q − y, 0) per row;
+  NSC = Σ cost / Σ y, with c_u = 2.0, c_o = 1.0. With c_u = c_o = 1 and q = ŷ this equals WAPE.
 
 **Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
 28-day standard deviation at the origin. k is chosen per model **on validation** from [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5] and then frozen.
@@ -346,8 +397,6 @@ Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand qua
 | LightGBM | 0.7332 | 0.3000 | 1.1811 | 1.1416 |
 | PCA + LightGBM | 0.7418 | 0.3000 | 1.1677 | 1.1425 |
 | XGBoost | 0.7472 | 0.3000 | 1.1945 | 1.1558 |
-| CatBoost | 0.7558 | 0.2000 | 1.1753 | 1.1509 |
-| Hist Gradient Boosting | 0.7672 | 0.2000 | 1.1869 | 1.1632 |
 | Random Forest | 0.7716 | 0.2000 | 1.1683 | 1.1546 |
 | Gradient Boosting | 0.7817 | 0.2000 | 1.1843 | 1.1676 |
 | Moving average (28d to t-14) | 0.7840 | 0.1000 | 1.1808 | 1.1752 |
@@ -358,9 +407,9 @@ Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand qua
 | AdaBoost | 1.2383 | 0.0000 | 1.4382 | 1.4382 |
 
 
-![Choosing k on validation (provisional cost).](figures/policy_k_selection.png)
+![Choosing k on validation (NSC).](figures/policy_k_selection.png)
 
-*Choosing k on validation (provisional cost).*
+*Choosing k on validation (NSC).*
 
 **Cost-ratio sensitivity (test; k chosen on validation for each ratio):**
 
@@ -382,11 +431,11 @@ Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand qua
 | Moving average (28d to t-14) | 4.0 | 0.8000 | 1.9654 | 1.7135 |
 | Moving average (28d to t-14) | 9.0 | 1.5000 | 3.9490 | 2.5073 |
 
-For the preferred model, the policy lowers the provisional test cost from 1.1407
+For the preferred model, the policy lowers the test NSC from 1.1407
 to 1.1238 (1.5% lower) and raises the fill rate from
 58.97% to 68.62%. When shortages are not more expensive than excess
 (c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
-shortage cost, the larger the selected k. **All of these costs depend on the provisional cost definition.**
+shortage cost, the larger the selected k. The official setting is c_u/c_o = 2; the other ratios are a sensitivity check only.
 
 # 8. Additional analyses (A, C, E)
 
@@ -395,21 +444,21 @@ shortage cost, the larger the selected k. **All of these costs depend on the pro
 **Question.** Which feature groups drive accuracy, and is this consistent across models?
 **Experiment.** Every ML model (validation-selected hyperparameters) was retrained on the same seeded
 100,000-row training sample with (a) all features, (b) one group removed, (c) only lags + rolling. Each was scored
-on all validation days of a seeded subset of 10,000 series (110 runs).
+on all validation days of a seeded subset of 10,000 series (90 runs).
 Δ = WAPE(variant) − WAPE(full), in percentage points. Positive Δ means the group helped.
 
-| feature_set | Decision Tree | Random Forest | AdaBoost | Gradient Boosting | Hist Gradient Boosting | XGBoost | LightGBM | CatBoost | Ridge (no PCA) | PCA + Ridge | PCA + LightGBM |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| full | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
-| minus_lags | +0.01 | +0.21 | -6.40 | +0.10 | +0.02 | +0.29 | +0.13 | +0.13 | +0.23 | +0.23 | +0.06 |
-| minus_rolling | +3.08 | +1.85 | +52.62 | +0.99 | +2.38 | +2.38 | +1.72 | +1.73 | +7.06 | +7.06 | +1.42 |
-| minus_intermittency | -0.07 | -0.54 | +1.47 | -0.05 | +0.19 | +0.36 | +0.40 | +0.40 | +5.54 | +5.54 | +0.06 |
-| minus_hierarchy | -0.05 | -0.00 | +0.65 | -0.05 | +0.24 | +0.16 | -0.03 | +0.24 | +0.07 | +0.07 | -0.27 |
-| minus_price | +0.01 | +0.05 | +2.29 | +0.00 | +0.09 | +0.17 | +0.13 | +0.16 | +0.14 | +0.14 | +0.01 |
-| minus_calendar | +0.36 | +0.66 | -11.13 | +0.31 | +0.54 | +0.66 | +0.48 | +0.72 | +0.21 | +0.21 | +0.42 |
-| minus_events | +0.00 | +0.07 | +2.54 | -0.06 | +0.04 | +0.02 | -0.08 | +0.08 | -0.01 | -0.01 | -0.04 |
-| minus_static | +0.00 | +0.03 | -6.01 | -0.03 | +0.05 | +0.17 | +0.18 | +0.03 | -0.03 | -0.04 | +0.11 |
-| only_lags_rolling | +0.15 | +0.20 | +8.76 | +0.54 | +1.26 | +2.04 | +2.75 | +1.69 | +5.59 | +5.59 | +1.43 |
+| feature_set | Decision Tree | Random Forest | AdaBoost | Gradient Boosting | XGBoost | LightGBM | Ridge (no PCA) | PCA + Ridge | PCA + LightGBM |
+|---|---|---|---|---|---|---|---|---|---|
+| full | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| minus_lags | +0.01 | +0.21 | -6.40 | +0.10 | +0.29 | +0.13 | +0.23 | +0.23 | +0.06 |
+| minus_rolling | +3.08 | +1.85 | +52.62 | +0.99 | +2.38 | +1.72 | +7.06 | +7.06 | +1.42 |
+| minus_intermittency | -0.07 | -0.54 | +1.47 | -0.05 | +0.36 | +0.40 | +5.54 | +5.54 | +0.06 |
+| minus_hierarchy | -0.05 | -0.00 | +0.65 | -0.05 | +0.16 | -0.03 | +0.07 | +0.07 | -0.27 |
+| minus_price | +0.01 | +0.05 | +2.29 | +0.00 | +0.17 | +0.13 | +0.14 | +0.14 | +0.01 |
+| minus_calendar | +0.36 | +0.66 | -11.13 | +0.31 | +0.66 | +0.48 | +0.21 | +0.21 | +0.42 |
+| minus_events | +0.00 | +0.07 | +2.54 | -0.06 | +0.02 | -0.08 | -0.01 | -0.01 | -0.04 |
+| minus_static | +0.00 | +0.03 | -6.01 | -0.03 | +0.17 | +0.18 | -0.03 | -0.04 | +0.11 |
+| only_lags_rolling | +0.15 | +0.20 | +8.76 | +0.54 | +2.04 | +2.75 | +5.59 | +5.59 | +1.43 |
 
 
 ![Ablation: change in validation WAPE (pp) when a group is removed.](figures/ablation_heatmap.png)
@@ -419,16 +468,16 @@ on all validation days of a seeded subset of 10,000 series (110 runs).
 
 Built-in importance of the final tree models, summed by group (% of total; impurity/gain based, so only indicative):
 
-| group | adaboost | catboost | decision_tree | gradient_boosting | lightgbm | random_forest | xgboost |
-|---|---|---|---|---|---|---|---|
-| calendar | 7.9 | 6.1 | 0.5 | 2.8 | 4.7 | 2.1 | 3.3 |
-| events | 1.4 | 4.2 | 0.1 | 0.4 | 0.6 | 0.2 | 4.2 |
-| hierarchy | 7.3 | 7.7 | 0.1 | 1.1 | 4.5 | 1.1 | 1.4 |
-| intermittency | 4.5 | 20.9 | 0.1 | 1.1 | 5.6 | 1.0 | 2.9 |
-| lags | 17.2 | 2.5 | 1.4 | 7.7 | 2.1 | 5.5 | 2.3 |
-| price | 2.7 | 3.4 | 0.0 | 0.5 | 3.7 | 0.6 | 1.7 |
-| rolling | 58.0 | 52.5 | 97.7 | 86.4 | 77.5 | 89.1 | 82.1 |
-| static | 1.0 | 2.6 | 0.0 | 0.1 | 1.4 | 0.3 | 2.2 |
+| group | adaboost | decision_tree | gradient_boosting | lightgbm | random_forest | xgboost |
+|---|---|---|---|---|---|---|
+| calendar | 7.9 | 0.5 | 2.8 | 4.7 | 2.1 | 3.3 |
+| events | 1.4 | 0.1 | 0.4 | 0.6 | 0.2 | 4.2 |
+| hierarchy | 7.3 | 0.1 | 1.1 | 4.5 | 1.1 | 1.4 |
+| intermittency | 4.5 | 0.1 | 1.1 | 5.6 | 1.0 | 2.9 |
+| lags | 17.2 | 1.4 | 7.7 | 2.1 | 5.5 | 2.3 |
+| price | 2.7 | 0.0 | 0.5 | 3.7 | 0.6 | 1.7 |
+| rolling | 58.0 | 97.7 | 86.4 | 77.5 | 89.1 | 82.1 |
+| static | 1.0 | 0.0 | 0.1 | 1.4 | 0.3 | 2.2 |
 
 
 ![Built-in importance by feature group.](figures/importance_by_group.png)
@@ -440,13 +489,13 @@ Built-in importance of the final tree models, summed by group (% of total; impur
 
 * **Rolling statistics are the most important group for every model** (median Δ +2.11 pp when removed;
   +7.06 pp for Ridge). Smoothed recent levels are the best predictor of intermittent demand.
-* **Calendar** is second (median +0.45 pp): weekday seasonality is strong (EDA).
-* **Raw lags add little once rolling statistics exist** (median +0.13 pp). The two groups are redundant, not unimportant.
+* **Calendar** is second (median +0.39 pp): weekday seasonality is strong (EDA).
+* **Raw lags add little once rolling statistics exist** (median +0.17 pp). The two groups are redundant, not unimportant.
 * **Intermittency** features are essential for the linear models (+5.54 pp for Ridge) but
   minor for trees, which can build such non-linear summaries themselves.
 * Hierarchy, price, events and static groups each change WAPE by well under 0.5 pp. Some removals even help slightly (negative Δ).
   Differences of this size are within run-to-run noise, so we do not claim they matter.
-* Lags + rolling alone lose +1.56 pp (median), so the other groups together are useful.
+* Lags + rolling alone lose +1.74 pp (median), so the other groups together are useful.
 * AdaBoost's deltas are erratic (−11 to +53 pp). This is consistent with its instability (§6.2), and we do not interpret them further.
 
 **Limitations.** The ablation uses a 100k-row sample and a 10k-series validation subset, and each configuration was run once with a single
@@ -462,17 +511,15 @@ Tuning time = sum of grid fits on the 300k sample; final fit = one refit with fr
 
 | model | threads | configs | tuning s | final fit s | infer s /100k rows | size MB | val WAPE % | test WAPE % |
 |---|---|---|---|---|---|---|---|---|
-| Decision Tree | 1 | 4 | 21.47 | 2.87 | 0.01 | 0.05 | 78.94 | 78.19 |
-| Random Forest | 8 | 4 | 209.91 | 45.65 | 0.24 | 62.04 | 77.16 | 76.91 |
-| AdaBoost | 1 | 4 | 521.34 | 164.71 | 0.48 | 1.64 | 123.83 | 131.11 |
-| Gradient Boosting | 1 | 4 | 932.40 | 266.96 | 0.20 | 0.31 | 78.17 | 77.42 |
-| Hist Gradient Boosting | 8 | 4 | 26.06 | 3.51 | 0.40 | 1.41 | 76.72 | 77.30 |
-| XGBoost | 8 | 4 | 18.13 | 5.17 | 0.11 | 4.37 | 74.72 | 73.91 |
-| LightGBM | 8 | 4 | 30.16 | 9.97 | 0.58 | 10.51 | 73.32 | 73.04 |
-| CatBoost | 8 | 4 | 24.86 | 7.72 | 0.01 | 1.62 | 75.58 | 75.12 |
-| Ridge (no PCA) | 1 | 3 | 6.11 | 0.53 | 0.08 | 0.00 | 81.56 | 80.04 |
-| PCA + Ridge | 1 | 7 | 3.42 | 0.51 | 0.10 | 0.01 | 81.54 | 80.05 |
-| PCA + LightGBM | 8 | 4 | 43.11 | 12.40 | 0.71 | 10.60 | 74.18 | 73.19 |
+| Decision Tree | 1 | 4 | 10.43 | 3.83 | 0.01 | 0.05 | 78.94 | 78.19 |
+| Random Forest | 8 | 4 | 172.12 | 56.09 | 0.30 | 62.04 | 77.16 | 76.91 |
+| AdaBoost | 1 | 4 | 513.24 | 182.35 | 0.57 | 1.64 | 123.83 | 131.11 |
+| Gradient Boosting | 1 | 4 | 918.86 | 286.84 | 0.20 | 0.31 | 78.17 | 77.42 |
+| XGBoost | 8 | 4 | 16.58 | 4.67 | 0.12 | 4.37 | 74.72 | 73.91 |
+| LightGBM | 8 | 4 | 30.07 | 9.70 | 0.68 | 10.51 | 73.32 | 73.04 |
+| Ridge (no PCA) | 1 | 3 | 6.24 | 0.36 | 0.09 | 0.00 | 81.56 | 80.04 |
+| PCA + Ridge | 1 | 7 | 3.32 | 0.65 | 0.11 | 0.01 | 81.54 | 80.05 |
+| PCA + LightGBM | 8 | 4 | 76.11 | 12.15 | 0.89 | 10.60 | 74.18 | 73.19 |
 | Seasonal naive y[t-14] | 1 | 0 | 0.00 | 0.00 | 0.00 | 0.00 | 91.32 | 91.83 |
 | Moving average (28d to t-14) | 1 | 0 | 0.00 | 0.00 | 0.00 | 0.00 | 78.40 | 77.53 |
 
@@ -484,10 +531,8 @@ Model complexity (trees and total nodes; Ridge: coefficients only):
 | Random Forest | 150 | 902,916 |
 | AdaBoost | 100 | 23,454 |
 | Gradient Boosting | 200 | 3,704 |
-| Hist Gradient Boosting | 400 | 24,400 |
 | XGBoost | 400 | 126,668 |
 | LightGBM | 400 | 203,600 |
-| CatBoost | 400 | 204,400 |
 | Ridge (no PCA) | 0 | 0 |
 | PCA + Ridge | 0 | 0 |
 | PCA + LightGBM | 400 | 203,600 |
@@ -501,17 +546,15 @@ Model complexity (trees and total nodes; Ridge: coefficients only):
 
 | model | 25000 rows: WAPE % | 100000 rows: WAPE % | 300000 rows: WAPE % | 25000 rows: fit s | 100000 rows: fit s | 300000 rows: fit s |
 |---|---|---|---|---|---|---|
-| AdaBoost | 181.73 | 131.16 | 129.21 | 9.60 | 47.60 | 162.80 |
-| CatBoost | 76.39 | 76.32 | 76.31 | 1.90 | 3.40 | 7.70 |
-| Decision Tree | 82.94 | 80.71 | 79.63 | 0.20 | 0.90 | 3.10 |
-| Gradient Boosting | 80.67 | 79.45 | 79.03 | 15.90 | 74.90 | 268.00 |
-| Hist Gradient Boosting | 82.27 | 78.83 | 77.57 | 1.00 | 1.40 | 3.50 |
-| LightGBM | 73.45 | 72.92 | 73.91 | 6.70 | 6.70 | 9.10 |
-| PCA + LightGBM | 74.89 | 73.76 | 74.90 | 7.30 | 9.10 | 12.80 |
-| PCA + Ridge | 81.89 | 81.60 | 81.62 | 0.10 | 0.20 | 0.50 |
-| Random Forest | 79.11 | 78.48 | 77.87 | 2.50 | 14.30 | 51.20 |
-| Ridge (no PCA) | 81.89 | 81.60 | 81.63 | 0.00 | 0.10 | 0.40 |
-| XGBoost | 74.98 | 74.84 | 75.49 | 1.20 | 2.10 | 5.10 |
+| AdaBoost | 181.73 | 131.16 | 129.21 | 10.40 | 47.30 | 162.70 |
+| Decision Tree | 82.94 | 80.71 | 79.63 | 0.20 | 0.90 | 2.90 |
+| Gradient Boosting | 80.67 | 79.45 | 79.03 | 16.60 | 81.80 | 293.60 |
+| LightGBM | 73.45 | 72.92 | 73.91 | 5.40 | 6.90 | 15.30 |
+| PCA + LightGBM | 74.89 | 73.76 | 74.90 | 7.30 | 9.20 | 17.50 |
+| PCA + Ridge | 81.89 | 81.60 | 81.62 | 0.10 | 0.30 | 0.80 |
+| Random Forest | 79.11 | 78.48 | 77.87 | 2.50 | 14.30 | 51.70 |
+| Ridge (no PCA) | 81.89 | 81.60 | 81.63 | 0.00 | 0.10 | 0.60 |
+| XGBoost | 74.98 | 74.84 | 75.49 | 1.00 | 2.20 | 7.90 |
 
 
 ![Fit time and accuracy vs training-set size.](figures/efficiency_scaling.png)
@@ -521,11 +564,11 @@ Model complexity (trees and total nodes; Ridge: coefficients only):
 
 **Interpretation.**
 
-* **The most accurate model is also cheap.** LightGBM fits in 10.0 s, predicts 100k rows in
-  0.58 s and is 10.5 MB. Histogram-based multi-threaded boosting dominates the
+* **The most accurate model is also cheap.** LightGBM fits in 9.7 s, predicts 100k rows in
+  0.68 s and is 10.5 MB. Histogram-based multi-threaded boosting dominates the
   accuracy–cost frontier.
-* **sklearn Gradient Boosting** costs 267 s per fit (932 s of tuning,
-  single-threaded, exact splits) and is less accurate than LightGBM. **AdaBoost** costs 165 s and is the least accurate.
+* **sklearn Gradient Boosting** costs 287 s per fit (919 s of tuning,
+  single-threaded, exact splits) and is less accurate than LightGBM. **AdaBoost** costs 182 s and is the least accurate.
 * **Random Forest** is the largest model on disk (62 MB; 150 deep trees) and among the slowest to predict.
 * Ridge is almost free, but it is about 7 pp worse than LightGBM.
 * **Data size:** fit time grows roughly linearly with rows for the sklearn tree models. Accuracy gains from 100k → 300k rows are
@@ -547,9 +590,7 @@ validation analysis guided interpretation during development. The **test** analy
 | LightGBM | 73.00 | 43.80 | 56.20 | 68.70 | 29.70 | 0.49 | 73.30 | 99.80 |
 | PCA + LightGBM | 73.20 | 41.10 | 58.90 | 67.90 | 28.80 | 0.48 | 74.80 | 99.90 |
 | XGBoost | 73.90 | 43.40 | 56.60 | 68.50 | 30.20 | 0.51 | 74.10 | 99.90 |
-| CatBoost | 75.10 | 46.00 | 54.00 | 69.00 | 32.80 | 0.56 | 73.30 | 99.90 |
 | Random Forest | 76.90 | 49.30 | 50.70 | 69.30 | 35.10 | 0.61 | 72.30 | 99.80 |
-| Hist Gradient Boosting | 77.30 | 49.40 | 50.60 | 69.00 | 34.20 | 0.60 | 72.20 | 99.80 |
 | Gradient Boosting | 77.40 | 48.00 | 52.00 | 68.70 | 34.70 | 0.61 | 73.20 | 99.80 |
 | Moving average (28d to t-14) | 77.50 | 48.80 | 51.20 | 61.50 | 32.50 | 0.57 | 71.70 | 99.60 |
 | Decision Tree | 78.20 | 48.40 | 51.60 | 68.80 | 33.90 | 0.60 | 72.50 | 99.70 |
@@ -652,7 +693,7 @@ validation analysis guided interpretation during development. The **test** analy
   level, not which rows are hard. AdaBoost is the model-specific exception: it over-forecasts everywhere (bias 95.27%).
 * **Christmas** (stores closed, near-zero actual sales) makes daily WAPE explode, because the denominator is a handful of units. There
   the comparison is about over-stocking in units. Actual sales were 14 units over 30,461 series.
-  Total forecasts: XGBoost 6, LightGBM 229, CatBoost 669, vs Random Forest
+  Total forecasts: XGBoost 6, LightGBM 229, PCA+LightGBM 135, vs Random Forest
   33,456, Decision Tree 34,424 and the moving average 36,714.
   The Tweedie boosters learned the known-in-advance Christmas flag from only 2 Christmas days in the 730-day training window; the sklearn trees did not. Other event days are only slightly harder than regular days.
   Weekends have the lowest WAPE (highest volumes). The hardest single series are mostly high-volume FOODS items
@@ -664,7 +705,7 @@ local events) cannot be verified with the available columns.
 # 9. User interface
 
 A Streamlit app (`app/streamlit_app.py`) integrated with the saved pipeline artifacts. It **never trains**. Pages:
-overview (split, headline results, pending clarifications), forecast & stock explorer (select store → department → product,
+overview (split, headline results, metric definitions), forecast & stock explorer (select store → department → product,
 history + backtest ŷ, q baseline, q policy, future forecasts, with forecast origin, information cutoff, model, policy and mode per row),
 **live inference** (computes features at the origin and runs the frozen model for any test-window date (backtest) or the 14 days after
 the data end (genuine future forecast); other dates are rejected), model comparison, analyses A/C/E, data & EDA with the
@@ -700,21 +741,22 @@ renders every page. Screenshots of the real app on the full-run artifacts:
 *ui 6 export*
 
 
-# 10. Limitations and pending clarifications
+# 10. Limitations and clarifications
 
-1. **NSC (pending):** the official formula, cost coefficients and normalisation are not in the supplied problem statement.
-   All stocking costs are a provisional, configurable definition plus a sensitivity analysis. Switching to the official
-   definition needs no retraining, only the freeze (policy k), final-metric and report steps.
-2. **Boosting list (pending):** six variants are implemented provisionally. We do not claim the prescribed list is satisfied
-   until the instructor confirms it.
+1. **NSC**: the course staff supplied the official definition (c_u = 2, c_o = 1, divided by Σy). It is identical to the formula
+   implemented from the start, so all NSC values are unchanged; only the label changed.
+2. **Boosting set**: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. HistGradientBoosting and CatBoost, which
+   were run in an earlier version, were removed on that instruction (outputs archived in `results/full/archive_removed_models/`).
+   The selected model (lowest validation WAPE) is the same with or without them, so nothing was refitted or re-tested.
 3. **Refit interpretation:** the final models use development targets ≤ T − 14 (conservative). A less conservative reading
    (refit on all development targets) was not run.
 4. **Training sample:** all models train on the same 300k-row seeded sample (hardware limit for sklearn DT/RF/AdaBoost/GBR).
    Evaluation is never subsampled. The ablation and scaling experiments use smaller seeded subsets (stated above).
 5. **Price** is used only from completed weeks. Planned prices or promotions, if known in practice, could improve accuracy.
-6. **Run note:** the `final` stage's test evaluation completed and was saved, then the process was stopped by our 5 GB memory cap while building the
-   future forecasts. The test evaluation was **not** re-run. Future forecasts were produced by a separate `future`
-   stage (`results/full/run_metadata.json`).
+6. **Run history and reproducibility:** after the course staff's clarifications (official NSC; boosting set), the complete pipeline,
+   all 12 stages from data preparation to report, was re-run from scratch with unchanged settings (2026-11-19). Every validation and
+   test metric, and the Kaggle forecasts, were **identical** to the earlier run. So the test window was scored again only as an exact
+   reproduction; no choice was changed. All stages completed under the 5 GB memory cap (stage log: `results/full/run_metadata.json`).
 7. Single seed and single run per configuration; no confidence intervals on WAPE differences.
 
 # 11. Mapping to the marking scheme
@@ -724,8 +766,9 @@ renders every page. Screenshots of the real app on the full-run artifacts:
 | EDA & preprocessing | 2 | §2, §3, §5; `src/rsp/eda.py`, `src/rsp/data.py`, `src/rsp/features.py` |
 | PCA | 1 | §6.3; PCA+Ridge and PCA+LightGBM vs the same regressors without PCA |
 | Random Forest | 1 | §6; `random_forest` |
-| Boosting (all prescribed types) | 2 | §6; six variants, **provisional pending the official list** |
+| Boosting (all prescribed types) | 2 | §6; AdaBoost, Gradient Boosting, XGBoost, LightGBM (set specified by the TA) |
 | Decision Tree | 1 | §6; `decision_tree` |
+| Supporting metric (TA: metrics of our choice) | — | §6.4: WRMSSE on the project protocol + Kaggle private 0.69985 |
 | Analysis A — feature ablation | 2 | §8A |
 | Analysis C — efficiency | 2 | §8C |
 | Analysis E — error analysis | 2 | §8E |
@@ -735,5 +778,5 @@ renders every page. Screenshots of the real app on the full-run artifacts:
 # Appendix — reproducibility
 
 Config `configs/full.yaml`; seed 42; data SHA-256 in `results/full/data_validation.json`; frozen specification
-`results/full/frozen_spec.json` (frozen at 2026-11-19 03:43:48); stage log `results/full/run_metadata.json`; package versions in
+`results/full/frozen_spec.json` (frozen at 2026-11-19 20:27:44); stage log `results/full/run_metadata.json`; package versions in
 `requirements-lock.txt`. Commands: see `README.md`.

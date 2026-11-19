@@ -4,27 +4,25 @@
   "stages": {
     "prepare": {
       "status": "ok",
-      "time": "2026-11-19 01:57:03",
+      "time": "2026-11-19 18:41:53",
       "D": 1941,
       "n_series": 30490,
       "checks_passed": true
     },
     "eda": {
       "status": "ok",
-      "time": "2026-11-19 03:59:07"
+      "time": "2026-11-19 18:41:57"
     },
     "tune": {
       "status": "ok",
-      "time": "2026-11-19 02:51:02",
+      "time": "2026-11-19 19:22:00",
       "models": [
         "decision_tree",
         "random_forest",
         "adaboost",
         "gradient_boosting",
-        "hist_gradient_boosting",
         "xgboost",
         "lightgbm",
-        "catboost",
         "ridge",
         "pca_ridge",
         "pca_lightgbm"
@@ -32,12 +30,12 @@
     },
     "ablation": {
       "status": "ok",
-      "time": "2026-11-19 03:26:41",
-      "n_runs": 110
+      "time": "2026-11-19 20:10:14",
+      "n_runs": 90
     },
     "efficiency_scaling": {
       "status": "ok",
-      "time": "2026-11-19 03:42:24",
+      "time": "2026-11-19 20:26:17",
       "sizes": [
         25000,
         100000,
@@ -46,33 +44,42 @@
     },
     "freeze": {
       "status": "ok",
-      "time": "2026-11-19 03:43:48",
+      "time": "2026-11-19 20:27:44",
       "preferred_model": "lightgbm"
     },
+    "final_test_evaluation": {
+      "status": "ok",
+      "time": "2026-11-19 20:40:39",
+      "n_rows": 5909434
+    },
     "final": {
-      "status": "ok_test_evaluation__future_step_oom_killed",
-      "time": "2026-11-19 03:57:06",
-      "note": "single test evaluation of all 13 models completed and saved 03:56; process then OOM-killed (5G cap) while building future forecasts; test evaluation NOT re-run; future forecasts produced by separate stage"
+      "status": "ok",
+      "time": "2026-11-19 20:40:55",
+      "n_rows": 5909434
     },
     "future": {
       "status": "ok",
-      "time": "2026-11-19 03:57:22"
+      "time": "2026-11-19 20:41:11"
     },
     "efficiency": {
       "status": "ok",
-      "time": "2026-11-19 03:57:59"
+      "time": "2026-11-19 20:41:48"
     },
     "errors": {
       "status": "ok",
-      "time": "2026-11-19 03:59:03",
+      "time": "2026-11-19 20:42:50",
       "windows": [
         "validation",
         "test"
       ]
     },
+    "wrmsse": {
+      "status": "ok",
+      "time": "2026-11-19 20:43:25"
+    },
     "report": {
       "status": "ok",
-      "time": "2026-11-19 04:03:32"
+      "time": "2026-11-19 20:43:29"
     }
   },
   "hardware": {
@@ -87,7 +94,6 @@
     "numpy": "2.5.5",
     "pandas": "3.1.1",
     "lightgbm": "4.7.0",
-    "xgboost": "3.4.1",
-    "catboost": "1.2.10"
+    "xgboost": "3.4.1"
   }
 }

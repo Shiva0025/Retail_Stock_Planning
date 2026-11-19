@@ -1,6 +1,6 @@
 # Requirements Checklist
 
-Status legend: ✅ done & verified · ⚠️ done, but provisional / pending an official clarification · ❌ failed / not done
+Status legend: ✅ done & verified · ⚠️ done, but pending an official clarification · ❌ failed / not done
 
 Evidence paths are relative to the project root. "Report §" refers to `reports/final_report.md` / `.pdf`.
 All results come from the **full run** (`configs/full.yaml`, all 30,490 series), not the smoke test.
@@ -19,7 +19,8 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
 | R8 | 14-day rule | features read only positions ≤ t−14; training targets ≤ window start − 14; leakage test perturbs everything after the origin → identical prediction | `src/rsp/features.py`; `tests/test_features_leakage.py` (12 tests) | ✅ |
 | R9 | Column audit table | every raw column + engineered features: type, availability, transformation, justification | `reports/tables/column_audit.md`; Report §3; UI "Data & EDA" | ✅ |
 | R10 | WAPE primary metric | pooled Σ\|y−ŷ\|/Σ\|y\|, percentage display, NaN on zero denominator | `src/rsp/metrics.py`; `tests/test_metrics_policy.py` | ✅ |
-| R11 | NSC decision metric | **formula not supplied** (PS text: "does not provide their formulas or stocking-cost parameters") → configurable provisional cost (c_u=2, c_o=1, ÷Σy) + cost-ratio sensitivity | `stocking_cost_provisional`; Report §7 | ⚠️ pending official definition |
+| R11 | NSC decision metric | **official definition supplied by course staff (§7.2):** NSC = (c_u·Σmax(y−q,0) + c_o·Σmax(q−y,0)) / Σy, c_u = 2, c_o = 1 — identical to the implemented formula; plus a cost-ratio sensitivity check | `rsp.metrics.nsc`; `test_cost_equals_wape_when_symmetric`; Report §7 | ✅ |
+| R12 | Additional metrics of our choice (TA) | **WRMSSE** (official M5 metric) on the project protocol for all models + Kaggle submission: public 0.89904, **private 0.69985** (winner 0.52043); local implementation matches Kaggle's public score | `rsp.metrics.wrmsse` (+2 tests); `results/full/analysis/wrmsse/`; `kaggle/`; Report §6.4 | ✅ |
 
 ## B. Marking scheme
 
@@ -28,9 +29,9 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
 | EDA & preprocessing | 2 | development-only EDA (8 figures, tables), schema validation, missing-vs-zero, intermittency, events/SNAP, column audit, leakage-safe features | Report §2–3, §5; `reports/figures/eda_*.png`; `results/full/eda/` | ✅ |
 | PCA | 1 | log1p → StandardScaler → PCA fitted in-pipeline on training rows; k swept on validation; PCA+Ridge vs Ridge and PCA+LightGBM vs LightGBM; explained variance and loadings | Report §6.3; `pca_analysis.png`; `results/full/validation/pca_*.csv` | ✅ |
 | Random Forest | 1 | `RandomForestRegressor`, 4-config grid | Report §6; test WAPE 76.91% | ✅ |
-| Boosting ("all prescribed types") | 2 | **provisional:** AdaBoost, GradientBoosting, HistGradientBoosting, XGBoost, LightGBM, CatBoost | Report §6 | ⚠️ list not supplied; not claimed complete |
+| Boosting ("all prescribed types") | 2 | **set specified by the TA:** AdaBoost, Gradient Boosting, XGBoost, LightGBM (HistGB and CatBoost removed on instruction; outputs archived; selection unchanged) | Report §6; `scripts/apply_ta_update.py`; `frozen_spec.json` → `amendments` | ✅ |
 | Decision Tree | 1 | `DecisionTreeRegressor`, 4-config grid | Report §6; test WAPE 78.19% | ✅ |
-| Model comparison with appropriate metrics | (in above) | same rows and grids; WAPE + MAE/RMSE/bias + provisional cost + fill rate; validation and test tables; val-vs-test consistency | Report §6.1–6.2 | ✅ |
+| Model comparison with appropriate metrics | (in above) | same rows and grids; WAPE + MAE/RMSE/bias + NSC + fill rate + WRMSSE; validation and test tables; val-vs-test consistency | Report §6.1–6.2 | ✅ |
 | Analysis A — feature ablation | 2 | 8 groups removed one at a time + lags/rolling-only, all 11 ML models (110 runs), importance by group, PCA sweep | Report §8A; `results/full/analysis/ablation/` | ✅ |
 | Analysis C — efficiency | 2 | tuning vs final fit time, inference time (5 repeats, median), size, complexity, training-size scaling, hardware/threads | Report §8C; `results/full/analysis/efficiency/` | ✅ |
 | Analysis E — error analysis | 2 | over/under split, demand-level (dev-defined), day class (zero/spike), store/category/dept/dow/events/history, daily WAPE, residual correlation, hardest series; validation + descriptive test | Report §8E; `results/full/analysis/errors/` | ✅ |
@@ -71,10 +72,17 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
   future forecasts. The test evaluation was **not** re-run. Future forecasts were produced by a separate `future` stage.
 * A bug introduced by the later memory fix (a variable used after deletion, at the end of `final`) was found during the smoke
   re-verification and fixed. The full-run test results were produced before that edit and are unaffected.
+* After the course staff's clarifications, `scripts/apply_ta_update.py` relabelled NSC (no value changed), removed HistGB and CatBoost
+  (archived), and added an amendment to `frozen_spec.json`. Analyses and reports were regenerated from saved outputs. No model was
+  refitted and the test window was not re-evaluated.
+* **Full retrain from scratch (2026-11-19, final model set):** all 12 stages re-run with unchanged settings; every validation and
+  test metric was identical to the earlier run and all stages stayed under the 5 GB cap. Earlier outputs are archived locally
+  (`archive/`, not in git). The test window was scored again only as this exact reproduction; no choice changed.
 * Smoke-test results are never reported as project results.
 
-## F. Unresolved clarifications
+## F. Clarifications (all resolved)
 
-1. **Official NSC formula, cost coefficients, normalisation**: pending (user to confirm with the instructor).
-2. **Prescribed boosting list**: pending.
-3. **Refit interpretation**: conservative reading used. A less conservative refit (all development targets) was not run.
+1. **NSC**: official definition supplied by the course staff; it equals the implemented formula (values unchanged, label only).
+2. **Boosting set**: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM.
+3. **Additional metrics**: the TA allowed metrics of our choice; WRMSSE added (§6.4).
+4. **Refit interpretation**: our conservative reading (final fit on development targets ≤ T−14) is documented. Not raised with the TA.

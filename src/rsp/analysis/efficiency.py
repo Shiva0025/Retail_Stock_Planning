@@ -106,17 +106,12 @@ def complexity(name, model) -> dict:
         if name == "gradient_boosting":
             return {"n_trees": int(reg.estimators_.size),
                     "total_nodes": int(sum(e.tree_.node_count for e in reg.estimators_.ravel()))}
-        if name == "hist_gradient_boosting":
-            preds = [p for it in reg._predictors for p in it]
-            return {"n_trees": len(preds), "total_nodes": int(sum(len(p.nodes) for p in preds))}
         if name == "xgboost":
             dump = reg.get_booster().get_dump()
             return {"n_trees": len(dump), "total_nodes": int(sum(d.count("\n") for d in dump))}
         if name in ("lightgbm", "pca_lightgbm"):
             info = reg.booster_.dump_model()["tree_info"]
             return {"n_trees": len(info), "total_nodes": int(sum(2 * t["num_leaves"] - 1 for t in info))}
-        if name == "catboost":
-            return {"n_trees": int(reg.tree_count_), "total_nodes": int(reg.tree_count_ * (2 ** (reg.get_params()["depth"] + 1) - 1))}
         if name in ("ridge", "pca_ridge"):
             return {"n_trees": 0, "total_nodes": 0, "n_coefficients": int(np.size(reg.coef_)) + 1}
     except Exception as e:  # pragma: no cover

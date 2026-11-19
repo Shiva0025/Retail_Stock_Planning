@@ -14,7 +14,7 @@ training:
   window_days: 730
   n_rows: 8000
 
-cost:
+cost:                               # official NSC costs
   c_u: 2.0
   c_o: 1.0
   sensitivity_ratios: [1.0, 2.0, 4.0]
@@ -34,18 +34,12 @@ models:
   gradient_boosting:
     fixed: {n_estimators: 20, subsample: 0.8, min_samples_leaf: 50}
     grid: {max_depth: [3], learning_rate: [0.1]}
-  hist_gradient_boosting:
-    fixed: {max_iter: 30, min_samples_leaf: 50}
-    grid: {max_leaf_nodes: [31], loss: [squared_error, poisson]}
   xgboost:
     fixed: {n_estimators: 30, learning_rate: 0.1, subsample: 0.8, colsample_bytree: 0.8}
     grid: {max_depth: [4], objective: ["reg:squarederror"]}
   lightgbm:
     fixed: {n_estimators: 30, learning_rate: 0.1, subsample: 0.8, subsample_freq: 1, colsample_bytree: 0.8}
     grid: {num_leaves: [31], objective: [regression, tweedie]}
-  catboost:
-    fixed: {iterations: 30, learning_rate: 0.1}
-    grid: {depth: [4], loss_function: [RMSE]}
   ridge:
     grid: {alpha: [1.0, 100.0]}
   pca_ridge:

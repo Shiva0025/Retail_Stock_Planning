@@ -1,11 +1,9 @@
-| display | wape | mae | rmse | bias | nsc_prov_baseline | nsc_prov_policy | k_policy | fill_rate_baseline | fill_rate_policy |
+| display | wape | mae | rmse | bias | nsc_baseline | nsc_policy | k_policy | fill_rate_baseline | fill_rate_policy |
 |---|---|---|---|---|---|---|---|---|---|
 | LightGBM | 73.040 | 0.967 | 2.242 | -9.010 | 1.141 | 1.124 | 0.300 | 58.970 | 68.620 |
 | PCA + LightGBM | 73.190 | 0.969 | 2.281 | -13.080 | 1.163 | 1.132 | 0.300 | 56.860 | 66.970 |
 | XGBoost | 73.910 | 0.979 | 2.319 | -9.810 | 1.158 | 1.135 | 0.300 | 58.140 | 67.990 |
-| CatBoost | 75.120 | 0.995 | 2.264 | -5.970 | 1.157 | 1.137 | 0.200 | 59.450 | 66.150 |
 | Random Forest | 76.910 | 1.019 | 2.224 | -1.100 | 1.159 | 1.147 | 0.200 | 60.990 | 67.460 |
-| Hist Gradient Boosting | 77.300 | 1.024 | 2.303 | -0.920 | 1.164 | 1.152 | 0.200 | 60.890 | 67.330 |
 | Gradient Boosting | 77.420 | 1.025 | 2.250 | -3.150 | 1.177 | 1.160 | 0.200 | 59.710 | 66.340 |
 | Moving average (28d to t-14) | 77.530 | 1.027 | 2.334 | -1.810 | 1.172 | 1.166 | 0.100 | 60.330 | 63.560 |
 | Decision Tree | 78.190 | 1.035 | 2.334 | -2.420 | 1.185 | 1.169 | 0.200 | 59.690 | 66.260 |
