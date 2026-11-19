@@ -1,0 +1,159 @@
+{
+  "n_eval_rows": 5909434,
+  "n_eval_series": 30461,
+  "excluded_series": 29,
+  "excluded_series_list": [
+    {
+      "id": "FOODS_2_117_CA_1_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_209_CA_1_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_296_CA_1_evaluation",
+      "first_valid_date": "2016-01-16",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_595_CA_1_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_311_CA_2_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_405_CA_2_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_117_CA_2_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_193_CA_2_evaluation",
+      "first_valid_date": "2015-11-14",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_209_CA_2_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_256_CA_2_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_296_CA_2_evaluation",
+      "first_valid_date": "2016-01-16",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_278_CA_3_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_512_CA_3_evaluation",
+      "first_valid_date": "2016-01-30",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_209_CA_3_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_595_CA_3_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_183_CA_4_evaluation",
+      "first_valid_date": "2016-01-09",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_400_CA_4_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_117_CA_4_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_248_CA_4_evaluation",
+      "first_valid_date": "2015-11-28",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_256_CA_4_evaluation",
+      "first_valid_date": "2015-12-26",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_296_CA_4_evaluation",
+      "first_valid_date": "2016-01-30",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_117_TX_1_evaluation",
+      "first_valid_date": "2015-12-05",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_117_TX_2_evaluation",
+      "first_valid_date": "2015-12-05",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_296_TX_2_evaluation",
+      "first_valid_date": "2016-01-23",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_2_209_TX_3_evaluation",
+      "first_valid_date": "2015-12-05",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_386_WI_1_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_020_WI_2_evaluation",
+      "first_valid_date": "2016-02-13",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "HOUSEHOLD_1_400_WI_2_evaluation",
+      "first_valid_date": "2016-01-30",
+      "reason": "no valid development observation (first listed inside the test window)"
+    },
+    {
+      "id": "FOODS_3_296_WI_2_evaluation",
+      "first_valid_date": "2016-01-23",
+      "reason": "no valid development observation (first listed inside the test window)"
+    }
+  ],
+  "fallback": {
+    "rows": 5909434,
+    "no_history_at_origin": 96,
+    "history_lt_28_days": 787,
+    "history_lt_364_days(lag_364 imputed)": 136318
+  },
+  "expected_eligible_rows": 5909434
+}

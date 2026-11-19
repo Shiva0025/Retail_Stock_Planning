@@ -1,0 +1,31 @@
+{
+  "n_series_raw": 30490,
+  "n_day_columns": 1941,
+  "day_columns_consecutive": true,
+  "series_id_unique": true,
+  "item_store_unique": true,
+  "static_cols_no_missing": true,
+  "calendar_contiguous_daily": true,
+  "calendar_d_matches_sales_columns": true,
+  "sales_missing_cells": 0,
+  "sales_negative_cells": 0,
+  "sales_non_integer_cells": 0,
+  "price_key_unique": true,
+  "price_missing_or_nonpositive": 0,
+  "series_without_any_price": 0,
+  "unlisted_days_after_launch": 0,
+  "units_sold_on_unlisted_days": 0.0,
+  "cells_before_launch_marked_missing": 12299413,
+  "valid_observations": 46881677,
+  "zero_fraction_valid": 0.5960197626889499,
+  "series_date_keys_unique": true,
+  "data_files_sha256": {
+    "sales_train_evaluation.csv": "4b4a47c44c38380d2a9168216fea8c9ff2f31b1ddb772f8a0995952a038b8aa0",
+    "calendar.csv": "d12b5914ef03e66649adf5dd9e996e6602251c22b7a6af8f1f7e3aa12f8860f5",
+    "sell_prices.csv": "9da3ad1f8b8ccacdbdc70612191dd375ec24a4ac6625c24b75b3bc60b0bed2ef"
+  },
+  "n_series_used": 30490,
+  "D": 1941,
+  "calendar_days_total": 1969,
+  "all_passed": true
+}

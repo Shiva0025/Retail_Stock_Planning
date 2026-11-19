@@ -1,0 +1,161 @@
+{
+  "scope": "development data only: 2011-01-29 .. 2015-11-10 (1747 days)",
+  "n_series": 30490,
+  "n_items": 3049,
+  "n_stores": 10,
+  "n_depts": 7,
+  "n_categories": 3,
+  "n_states": 3,
+  "cells_total": 53266030,
+  "cells_valid": 40968398,
+  "cells_missing_not_listed": 12297632,
+  "zero_fraction_of_valid": 0.5976849521916868,
+  "mean_units_per_valid_day": 1.4425371885299683,
+  "max_units_day": 763.0,
+  "series_listed_from_day1": 10932,
+  "series_with_no_dev_observation": 29,
+  "target": "units sold per series per day (regression, non-negative integer counts)",
+  "duplicate_series_date_keys": 0,
+  "valid_day_percentiles_50_75_90_99_99.9": [
+    0.0,
+    1.0,
+    4.0,
+    17.0,
+    53.0
+  ],
+  "intermittency_classes": {
+    "intermittent": 22218,
+    "lumpy": 5482,
+    "smooth": 1895,
+    "erratic": 861,
+    "no sales": 34
+  },
+  "price_summary": [
+    {
+      "cat": "FOODS",
+      "median_price": 2.680000066757202,
+      "weekly_price_change_rate": 0.017115793913210792
+    },
+    {
+      "cat": "HOBBIES",
+      "median_price": 3.9700000286102295,
+      "weekly_price_change_rate": 0.007932899298832298
+    },
+    {
+      "cat": "HOUSEHOLD",
+      "median_price": 4.960000038146973,
+      "weekly_price_change_rate": 0.00781415483681554
+    }
+  ],
+  "event_effects": [
+    {
+      "day_type": "no event",
+      "relative_sales": 1.003215605329421
+    },
+    {
+      "day_type": "religious",
+      "relative_sales": 1.0076679485654567
+    },
+    {
+      "day_type": "national",
+      "relative_sales": 0.9050447645586784
+    },
+    {
+      "day_type": "cultural",
+      "relative_sales": 0.9281460161935638
+    },
+    {
+      "day_type": "sporting",
+      "relative_sales": 1.0552131523312454
+    },
+    {
+      "day_type": "christmas",
+      "relative_sales": 0.00048329139503693904
+    }
+  ],
+  "snap_effects": [
+    {
+      "state": "CA",
+      "foods_mean_snap": 2.588153214143739,
+      "foods_mean_nonsnap": 2.3237577455577827,
+      "uplift": 0.11377927371792018
+    },
+    {
+      "state": "TX",
+      "foods_mean_snap": 2.289747874020243,
+      "foods_mean_nonsnap": 1.9618874033867937,
+      "uplift": 0.16711482527869137
+    },
+    {
+      "state": "WI",
+      "foods_mean_snap": 2.556373156121394,
+      "foods_mean_nonsnap": 1.9603261451797669,
+      "uplift": 0.3040550228885346
+    }
+  ],
+  "by_department": [
+    {
+      "dept": "FOODS_1",
+      "series": 2160,
+      "units": 4578848.0,
+      "listed_days": 3172178,
+      "zero_days": 1808281,
+      "mean_units_per_listed_day": 1.44343980697174,
+      "zero_fraction": 0.5700439887042908
+    },
+    {
+      "dept": "FOODS_2",
+      "series": 3980,
+      "units": 6720581.0,
+      "listed_days": 4860127,
+      "zero_days": 2745098,
+      "mean_units_per_listed_day": 1.382799461824763,
+      "zero_fraction": 0.5648202197185382
+    },
+    {
+      "dept": "FOODS_3",
+      "series": 8230,
+      "units": 29430046.0,
+      "listed_days": 10979226,
+      "zero_days": 5182482,
+      "mean_units_per_listed_day": 2.680521013047732,
+      "zero_fraction": 0.47202617015079207
+    },
+    {
+      "dept": "HOBBIES_1",
+      "series": 4160,
+      "units": 5014323.0,
+      "listed_days": 5778039,
+      "zero_days": 3878462,
+      "mean_units_per_listed_day": 0.8678243604793945,
+      "zero_fraction": 0.671241921350825
+    },
+    {
+      "dept": "HOBBIES_2",
+      "series": 1490,
+      "units": 463776.0,
+      "listed_days": 1926746,
+      "zero_days": 1639086,
+      "mean_units_per_listed_day": 0.24070427549869053,
+      "zero_fraction": 0.8507016493092499
+    },
+    {
+      "dept": "HOUSEHOLD_1",
+      "series": 5320,
+      "units": 10218486.0,
+      "listed_days": 6915222,
+      "zero_days": 3600254,
+      "mean_units_per_listed_day": 1.477680109185215,
+      "zero_fraction": 0.5206273927286789
+    },
+    {
+      "dept": "HOUSEHOLD_2",
+      "series": 5150,
+      "units": 2672377.0,
+      "listed_days": 7336860,
+      "zero_days": 5632532,
+      "mean_units_per_listed_day": 0.3642398791853736,
+      "zero_fraction": 0.7677033499344407
+    }
+  ]
+}

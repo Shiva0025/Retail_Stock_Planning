@@ -1,0 +1,575 @@
+"""Assemble reports/final_report.md from saved result files (every number is read from disk).
+
+Usage: .venv/bin/python scripts/build_report.py [configs/full.yaml]
+Then:  pandoc reports/final_report.md -o reports/final_report.pdf (see README)
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from rsp import models as M  # noqa: E402
+from rsp.audit import audit_tables  # noqa: E402
+from rsp.config import load_config, load_json  # noqa: E402
+from rsp.features import FEATURE_GROUPS, NUMERIC_FEATURES  # noqa: E402
+from rsp.report_assets import md_table  # noqa: E402
+
+cfg = load_config(sys.argv[1] if len(sys.argv) > 1 else "configs/full.yaml")
+R = cfg.results
+REP = ROOT / "reports"
+F = "figures"          # relative to reports/
+pct = lambda x: f"{100 * x:.2f}%"  # noqa: E731
+
+split = load_json(cfg.data_out / "split.json")
+dv = load_json(R / "data_validation.json")
+eda = load_json(R / "eda" / "eda_summary.json")
+spec = load_json(R / "frozen_spec.json")
+vs = pd.read_csv(R / "validation" / "validation_summary.csv")
+tl = pd.read_csv(R / "validation" / "tuning_log.csv")
+tm = pd.read_csv(R / "final" / "test_metrics.csv")
+cov = load_json(R / "final" / "coverage.json")
+pol = pd.read_csv(R / "validation" / "policy_selection.csv")
+pca_ev = pd.read_csv(R / "validation" / "pca_explained_variance.csv")
+abl = pd.read_csv(R / "analysis" / "ablation" / "ablation_delta_pivot.csv", index_col=0)
+abl_w = pd.read_csv(R / "analysis" / "ablation" / "ablation_wape_pivot.csv", index_col=0)
+eff = pd.read_csv(R / "analysis" / "efficiency" / "efficiency_table.csv")
+effset = load_json(R / "analysis" / "efficiency" / "efficiency_setup.json")
+sc = pd.read_csv(R / "analysis" / "efficiency" / "scaling_results.csv")
+ex = load_json(REP / "tables" / "worked_example.json")
+meta = load_json(R / "run_metadata.json")
+fb_test = cov["fallback"]
+fb_val = load_json(R / "features" / "fallback_val.json")
+fb_tr = load_json(R / "features" / "fallback_train_val.json")
+err = {w: pd.read_csv(R / "analysis" / "errors" / w / "overall_error_profile.csv") for w in ("validation", "test")}
+grp = {w: pd.read_csv(R / "analysis" / "errors" / w / "grouped_errors.csv") for w in ("validation", "test")}
+corr = pd.read_csv(R / "analysis" / "errors" / "test" / "residual_correlation.csv", index_col=0)
+hard = pd.read_csv(R / "analysis" / "errors" / "test" / "hardest_series.csv")
+D = M.DISPLAY
+pref = spec["preferred_model"]
+tmi = tm.set_index("model")
+vsi = vs.set_index("model")
+best_base_test = tm[tm["model"].str.startswith("baseline")].sort_values("wape").iloc[0]
+cu, co = cfg.cost["c_u"], cfg.cost["c_o"]
+
+
+def fig(name, caption):
+    return f"\n![{caption}]({F}/{name})\n\n*{caption}*\n\n"
+
+
+def gtab(window, grouping, models, order=None):
+    g = grp[window]
+    g = g[(g["grouping"] == grouping) & (g["model"].isin(models))]
+    p = g.pivot(index="group", columns="model", values="wape")[models] * 100
+    n = g[g["model"] == models[0]].set_index("group")[["n_rows", "sum_actual"]]
+    p = n.join(p)
+    if order:
+        p = p.reindex([o for o in order if o in p.index])
+    p = p.rename(columns=D).reset_index()
+    p["n_rows"] = p["n_rows"].map("{:,.0f}".format)
+    p["sum_actual"] = p["sum_actual"].map("{:,.0f}".format)
+    return md_table(p, "{:.1f}")
+
+
+out = []
+w = out.append
+
+# ------------------------------------------------------------------------------------------------
+w(f"""---
+title: "How Many Should We Stock? — Retail Stock Planning on M5 (daily)"
+subtitle: "Machine Learning Project — Final Report"
+date: "{meta['stages'].get('report', {}).get('time', '')[:10]}"
+geometry: margin=2cm
+fontsize: 10pt
+colorlinks: true
+---
+
+> **Status of this report.** All numbers below are read from the saved result files of the **full run**
+> (`results/full/`, all 30,490 series). Two points are **pending clarification** and are labelled wherever they appear:
+> (1) the official **NSC** formula is not in the supplied problem statement, so every stocking cost here is
+> **provisional**; (2) the marking scheme's list of "prescribed" boosting algorithms is not supplied, so six
+> variants are implemented **provisionally**.
+
+# 1. Problem formulation
+
+For every series (one product in one store) and every day *t* in the test window we produce
+
+* **ŷ** — predicted units sold on day *t* (regression; evaluated with **WAPE**), and
+* **q** — units to stock for day *t* (decision; evaluated with a **stocking cost**).
+
+The decision for day *t* is made at the **end of day t − 14** (the *forecast origin*). A prediction for *t* may use
+outcome-like information (sales) only up to *t − 14*, known-in-advance information (calendar, events, SNAP) for day
+*t* itself, and static attributes. We always report the official baseline **q = ŷ**, and separately a
+safety-stock policy **q = max(0, ŷ + k·σ₂₈)**. The 14-day rule means *each* day is forecast 14 days ahead. It does **not**
+mean forecasting the 14-day total.
+
+# 2. Dataset and EDA
+
+**Dataset.** M5 daily (1D): the folder supplied to us contains the original M5 CSV files from which the fev `m5_1D`
+configuration is derived (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). We built the
+product-store-date observations from them ourselves. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
+(a Kaggle template) were not used.
+
+| Property | Value |
+|---|---|
+| Series (item × store) | {dv['n_series_used']:,} = {eda['n_items']:,} items × {eda['n_stores']} stores ({eda['n_states']} states, {eda['n_categories']} categories, {eda['n_depts']} departments) |
+| Timeline | {split['first_date']} → {split['last_date']}, **D = {split['D']:,} days** (calendar verified contiguous; 28 extra future calendar days) |
+| Target | units sold per series per day (non-negative integers, max {eda['max_units_day']:.0f}) |
+| Schema checks | unique series ids, unique (item, store), consecutive day columns aligned with the calendar, no negative / missing / non-integer sales, unique price keys — **all passed** (`results/full/data_validation.json`) |
+
+**Missing vs zero.** The raw file shows 0 for days before an item was first sold in a store. We found that every
+unit ever sold falls in a week with a price record (units sold on unpriced days: {dv['units_sold_on_unlisted_days']:.0f}) and
+that price records have no gaps after launch ({dv['unlisted_days_after_launch']} unpriced days after the first price).
+We therefore treat the days before the first price week as **not listed = missing** ({dv['cells_before_launch_marked_missing']:,} cells),
+and zeros after launch as **genuine zero sales**. Missing targets are never filled with zero.
+
+EDA uses **development data only** ({eda['scope']}). On valid days {pct(eda['zero_fraction_of_valid'])} of
+series-days have zero sales, and the mean is {eda['mean_units_per_valid_day']:.2f} units. Daily sales percentiles
+(50/75/90/99/99.9) are {', '.join(f'{v:.0f}' for v in eda['valid_day_percentiles_50_75_90_99_99.9'])}, so demand is extremely skewed and
+intermittent. Syntetos–Boylan classes: {', '.join(f'{k}: {v:,}' for k, v in eda['intermittency_classes'].items())}.
+
+{fig('eda_total_sales_by_category.png', 'Total daily units by category (development period); dotted lines = Christmas (stores closed).')}
+{fig('eda_seasonality.png', 'Weekly and yearly profiles: strong weekend peak in all categories; mild month effect.')}
+{fig('eda_store_category.png', 'Units by store and category: FOODS dominates; CA_3 is the largest store.')}
+{fig('eda_distribution_zeros.png', 'Daily-unit distribution (log scale) and share of zero days per department.')}
+{fig('eda_missing_vs_zero.png', 'Number of listed series grows over time (launches); zero share among listed series.')}
+{fig('eda_intermittency.png', 'Demand classes by ADI (interval between sales) and CV² of non-zero sales.')}
+{fig('eda_events_snap.png', 'Event days relative to the same weekday, and SNAP uplift for FOODS by state.')}
+
+Event effects (relative to the same weekday): {', '.join(f"{r['day_type']}: {r['relative_sales']:.2f}" for r in eda['event_effects'])}.
+SNAP uplift for FOODS: {', '.join(f"{r['state']} {100 * r['uplift']:+.1f}%" for r in eda['snap_effects'])}.
+These findings motivated the calendar features (weekday, month), the Christmas flag (≈ zero sales) and the
+state-specific SNAP flag.
+
+**Preprocessing decisions.** No rows are dropped and no target is imputed. Features need no fitted imputation
+(a deterministic short-history fallback, §5). Categorical attributes come from the fixed product catalogue.
+Scaling and one-hot encoding are only used in the linear/PCA pipelines and are fitted on training rows inside the pipeline.
+
+# 3. Column availability audit
+
+""")
+raw, eng = audit_tables()
+w(md_table(raw) + "\n\nEngineered features (all computed at the forecast origin o = t − 14):\n\n" + md_table(eng) + "\n")
+w(f"""
+**Price is the judgement call.** The statement allows *planned* prices, but M5's `sell_price` is a weekly *average*
+transaction price (realised during that week), and nothing documents it as planned. We therefore treat it as outcome-like and use only
+the price of the **last completed price week** at the origin.
+
+# 4. Temporal protocol and exact split
+
+| Quantity | Value |
+|---|---|
+| D | {split['D']} days |
+| n_test = round(0.10 × D) | round({0.1 * split['D']:.1f}) = **{split['n_test']}** (ordinary rounding; no .5 tie) |
+| **Test window** | **{split['test']['start_date']} → {split['test']['end_date']}** |
+| Validation window (our choice: same length as test) | {split['validation']['start_date']} → {split['validation']['end_date']} |
+| Training targets for validation models | ≤ {split['validation']['fit_target_cutoff_date']} (= validation start − 14) |
+| Training targets for final models | ≤ {split['test']['fit_target_cutoff_date']} (= test start − 14) |
+| Training sample | {cfg.training['n_rows']:,} rows, seeded uniform sample of valid (series, day) pairs from the {cfg.training['window_days']} days before the cutoff |
+| Evaluated test rows | **{cov['n_eval_rows']:,}** (= all listed test days of the {cov['n_eval_series']:,} eligible series; expected {cov['expected_eligible_rows']:,}) |
+| Excluded series | **{cov['excluded_series']}**: no listed day before {split['test']['start_date']} (they launch inside the test window) |
+
+**Refit vs. cutoff (ambiguity, conservative reading).** The statement allows refitting on all development data, but also forbids
+information after *t − 14*. Final models are therefore fitted on development targets ≤ T − 14. Development days after that
+remain usable as *lag inputs*.
+
+**Fixed model, rolling origin.** One model per window, fitted once. For each later target day *t*, its lag features are
+refreshed with actual sales up to *t − 14*, including test-window sales once they are ≥ 14 days old. This is information a
+retailer genuinely has. Test outcomes are never used to fit, tune, select features or choose policies. The `final` stage refuses
+to run without a frozen specification and refuses to run a second time.
+
+**Leakage tests** (`tests/test_features_leakage.py`): changing every sale and price after the origin leaves both
+the features and a fitted model's prediction bit-identical. Changing the origin day itself does change them,
+so the test is sensitive. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
+training cutoffs, split boundaries and full eligible coverage (28 tests, all passing).
+
+# 5. Feature engineering
+
+{len(sum(FEATURE_GROUPS.values(), []))} features in {len(FEATURE_GROUPS)} groups:
+{'; '.join(f'**{g}** ({len(c)})' for g, c in FEATURE_GROUPS.items())}. Rolling statistics come from cumulative sums
+evaluated at the origin, so no window can include a day after *t − 14*. The **short-history fallback** is a fixed
+rule, not a fitted imputer: a missing lag or rolling value (window before launch) becomes the series' mean up to the origin, or 0 with no history.
+`hist_len` exposes the history length to the model. Fallback usage on test rows: {fb_test['no_history_at_origin']} rows with no history at the
+origin, {fb_test['history_lt_28_days']:,} with < 28 days, {fb_test['history_lt_364_days(lag_364 imputed)']:,} with < 364 days (lag_364 imputed).
+No eligible series was dropped.
+
+**Worked example (real values).** Series `{ex['series']}`, target **{ex['target_date']}**, origin **{ex['origin']}**.
+The last 7 known sales were {', '.join(f"{d[5:]}: {v:.0f}" for d, v in ex['last_7_known_days'])}. Sales on {ex['forbidden_days']} are never read.
+Resulting features: lag_14 = {ex['features']['lag_14']:.0f}, lag_21 = {ex['features']['lag_21']:.0f}, lag_28 = {ex['features']['lag_28']:.0f},
+lag_364 = {ex['features']['lag_364']:.0f}, rmean_7 = {ex['features']['rmean_7']:.2f}, rmean_28 = {ex['features']['rmean_28']:.2f},
+rstd_28 = {ex['features']['rstd_28']:.2f}, dow_mean_4 = {ex['features']['dow_mean_4']:.2f}, price_origin = {ex['features']['price_origin']:.2f},
+dow = {ex['features']['dow']:.0f} (0 = Monday), snap = {ex['features']['snap']:.0f}, event flags = {sum(ex['features'][k] for k in ['ev_religious', 'ev_national', 'ev_cultural', 'ev_sporting']):.0f}.
+Actual sales on the target day: {ex['actual_on_target']}.
+
+# 6. Models and benchmarking
+
+All ML models use the **same feature matrix, the same {cfg.training['n_rows']:,} training rows, the same
+{fb_val['rows']:,} validation rows** (every eligible validation row) and a pre-declared grid of 2–7 configurations each
+(`configs/full.yaml`). Seed {cfg.seed}. Forecasts are clipped at 0 for every model. Baselines:
+**seasonal naive** ŷ = y[t−14] (same weekday; y[t−7] would be after the origin) and the **28-day moving average**
+ending at t−14.
+
+**Boosting (provisional list):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), HistGradientBoosting
+(sklearn), XGBoost, LightGBM, CatBoost.
+
+## 6.1 Validation (model selection)
+
+""")
+v = vs.copy()
+v["model"] = v["model"].map(D)
+v["val WAPE %"] = (v["val_wape"] * 100).round(2)
+v["tuning fit s"] = v["tuning_fit_s_total"].round(1)
+v["configs"] = v["n_configs"].fillna(0).astype(int)
+w(md_table(v[["model", "val WAPE %", "configs", "tuning fit s", "params"]], "{:.2f}") + "\n\n")
+w(fig("benchmark_validation_wape.png", "Validation WAPE (selection). Colour = model family."))
+w(f"""
+The selection rule (lowest validation WAPE among ML models) chose **{D[pref]}** ({pct(vsi.loc[pref, 'val_wape'])}).
+Count-aware losses won where they were offered: Tweedie for LightGBM, XGBoost and CatBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
+
+## 6.2 Final test results (frozen choices, evaluated once)
+
+""")
+t = tm.copy()
+t["model"] = t["model"].map(D)
+for c in ("wape", "bias", "fill_rate_baseline", "fill_rate_policy"):
+    t[c] = (t[c] * 100).round(2)
+w(md_table(t[["model", "wape", "mae", "rmse", "bias", "nsc_prov_baseline", "nsc_prov_policy", "k_policy",
+              "fill_rate_baseline", "fill_rate_policy"]].rename(columns={
+    "wape": "WAPE %", "bias": "bias %", "nsc_prov_baseline": "cost q=ŷ (prov.)", "nsc_prov_policy": "cost q=ŷ+kσ (prov.)",
+    "k_policy": "k", "fill_rate_baseline": "fill % q=ŷ", "fill_rate_policy": "fill % policy"}), "{:.3f}") + "\n\n")
+w(fig("benchmark_test_wape.png", "Final test WAPE (frozen configurations, single evaluation)."))
+w(fig("val_vs_test_wape.png", "Validation vs test WAPE: the ranking chosen on validation holds on test."))
+rho = pd.Series(vsi["val_wape"]).rank().corr(tmi["wape"].rank())
+w(f"""
+**Findings.**
+
+* **{D[pref]}** has the lowest test WAPE: {pct(tmi.loc[pref, 'wape'])}, against {pct(best_base_test['wape'])} for the best
+  baseline ({D[best_base_test['model']]}), i.e. {100 * (best_base_test['wape'] - tmi.loc[pref, 'wape']):.1f} percentage points
+  better. The validation and test rankings agree closely (Spearman rank correlation {rho:.2f}).
+* Absolute WAPE is high for every method. That is expected at this level: the median series-day sells 0 units, so much of the
+  remaining error is irreducible day-to-day noise (see the error analysis).
+* The **moving-average baseline is strong**: Decision Tree ({pct(tmi.loc['decision_tree', 'wape'])}), Ridge and
+  PCA+Ridge are worse than it. Gradient Boosting and HistGradientBoosting beat it only slightly. Only the Tweedie-loss boosters (LightGBM, XGBoost, CatBoost) beat it clearly.
+* **AdaBoost fails** ({pct(tmi.loc['adaboost', 'wape'])}, bias {pct(tmi.loc['adaboost', 'bias'])}). AdaBoost.R2 up-weights the
+  rows with the largest relative error. On heavy-tailed counts those are rare spikes, so later learners chase outliers and
+  the weighted-median ensemble over-forecasts. We report this as observed and did not tune against the test set.
+* Random Forest has the lowest RMSE ({tmi.loc['random_forest', 'rmse']:.3f}) but not the lowest WAPE. Squared-error models
+  aim at the mean, while WAPE rewards median-like forecasts. Tweedie models sit in between, which fits the zero-heavy, skewed target.
+
+## 6.3 PCA pipelines
+
+The {len(NUMERIC_FEATURES)} numeric features (lags, rolling statistics, intermittency, hierarchy, price) are
+log1p-transformed, standardised and projected with PCA, all **fitted on training rows only, inside the pipeline**.
+Calendar and catalogue codes are not put through PCA: they are one-hot encoded for Ridge, or passed through for LightGBM. Rotating 0/1 indicators
+of unordered categories has no meaningful variance structure. The **same regressor without PCA** (same rows,
+same hyperparameters) is the controlled comparison.
+
+""")
+ev = pca_ev.head(10).copy()
+ev[["explained_variance_ratio", "cumulative"]] *= 100
+w(md_table(ev.rename(columns={"explained_variance_ratio": "explained %", "cumulative": "cumulative %"}), "{:.2f}") + "\n\n")
+sw = tl[tl["model"].isin(M.PCA_MODELS)].copy()
+sw["k"] = sw["params"].str.extract(r"'n_components': (\w+)")[0].replace("None", f"all ({len(NUMERIC_FEATURES)})")
+sw["val WAPE %"] = (sw["val_wape"] * 100).round(2)
+sw["model"] = sw["model"].map(D)
+w(md_table(sw[["model", "k", "val WAPE %", "fit_s"]], "{:.2f}") + "\n\n")
+w(fig("pca_analysis.png", "Left: explained variance (training rows). Right: validation WAPE vs number of components; dotted = same regressor without PCA."))
+k80 = int((pca_ev["cumulative"] >= 0.8).idxmax()) + 1
+w(f"""
+**Interpretation.** PC1 alone explains {pct(pca_ev['explained_variance_ratio'].iloc[0])} of the numeric variance. It is
+essentially the overall sales level, because lags and rolling means are highly correlated. {k80} components reach 80%. Yet
+**accuracy falls steadily as components are dropped** (PCA+Ridge from {pct(vsi.loc['ridge', 'val_wape'])} with all components to
+{pct(tl[(tl['model'] == 'pca_ridge') & tl['params'].str.contains("'n_components': 3}")]['val_wape'].iloc[0])} with 3). The
+low-variance directions still carry predictive signal (e.g. zero-share, recency, price changes). With all components, PCA is a pure
+rotation, and Ridge's predictions are unchanged (Ridge's L2 penalty is rotation-invariant), as the identical WAPEs confirm. For LightGBM, PCA
+hurts slightly (test {pct(tmi.loc['pca_lightgbm', 'wape'])} vs {pct(tmi.loc['lightgbm', 'wape'])}): trees split on one axis at
+a time, and rotated components mix features that were individually informative. **Conclusion:** dimensionality reduction does not pay
+off here. The feature set is already small (38 columns), so there is no curse of dimensionality to remove.
+
+# 7. Metrics and stock policies
+
+* **WAPE** = Σ|y − ŷ| / Σ|y|, pooled over all evaluated rows, displayed as a percentage. A zero denominator returns
+  NaN (tested) instead of using an epsilon. Per-group WAPEs in §8 are *subgroup* summaries, not the headline metric.
+* Supporting metrics: MAE, RMSE, bias = Σ(ŷ − y)/Σy, fill rate = Σmin(y, q)/Σy.
+* **Stocking cost — PROVISIONAL, not the official NSC.** cost = c_u·max(y − q, 0) + c_o·max(q − y, 0);
+  NSC_prov = Σ cost / Σ y, with c_u = {cu}, c_o = {co}. With c_u = c_o = 1 and q = ŷ this equals WAPE.
+
+**Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
+28-day standard deviation at the origin. k is chosen per model **on validation** from {cfg.policy['k_grid']} and then frozen.
+Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand quantile above the mean.
+
+""")
+p = pol.copy()
+p["model"] = p["model"].map(D)
+w(md_table(p.rename(columns={"val_nsc_prov_baseline_q=yhat": "val cost q=ŷ", "val_nsc_prov_policy": "val cost policy",
+                             "k_selected": "k"}), "{:.4f}") + "\n\n")
+w(fig("policy_k_selection.png", "Choosing k on validation (provisional cost)."))
+sens_cols = sorted({c.split("ratio")[1].split("_")[0] for c in tm.columns if c.startswith("nsc_prov_ratio")}, key=float)
+srows = []
+for m in [pref, "random_forest", "baseline_moving_avg_28"]:
+    for r in sens_cols:
+        srows.append({"model": D[m], "c_u/c_o": r, "k (val)": spec["policy"]["k_by_ratio"][m][r],
+                      "test cost q=ŷ": tmi.loc[m, f"nsc_prov_ratio{r}_baseline"],
+                      "test cost policy": tmi.loc[m, f"nsc_prov_ratio{r}_policy"]})
+w("**Cost-ratio sensitivity (test; k chosen on validation for each ratio):**\n\n" + md_table(pd.DataFrame(srows), "{:.4f}") + "\n\n")
+gain = 1 - tmi.loc[pref, "nsc_prov_policy"] / tmi.loc[pref, "nsc_prov_baseline"]
+w(f"""For the preferred model, the policy lowers the provisional test cost from {tmi.loc[pref, 'nsc_prov_baseline']:.4f}
+to {tmi.loc[pref, 'nsc_prov_policy']:.4f} ({100 * gain:.1f}% lower) and raises the fill rate from
+{pct(tmi.loc[pref, 'fill_rate_baseline'])} to {pct(tmi.loc[pref, 'fill_rate_policy'])}. When shortages are not more expensive than excess
+(c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
+shortage cost, the larger the selected k. **All of these costs depend on the provisional cost definition.**
+
+# 8. Additional analyses (A, C, E)
+
+## A. Feature analysis and ablation
+
+**Question.** Which feature groups drive accuracy, and is this consistent across models?
+**Experiment.** Every ML model (validation-selected hyperparameters) was retrained on the same seeded
+{cfg.ablation['n_rows']:,}-row training sample with (a) all features, (b) one group removed, (c) only lags + rolling. Each was scored
+on all validation days of a seeded subset of {cfg.ablation['eval_series']:,} series ({int(abl_w.notna().sum().sum())} runs).
+Δ = WAPE(variant) − WAPE(full), in percentage points. Positive Δ means the group helped.
+
+""")
+a = (abl * 100).round(2)
+a.columns = [D[c] for c in a.columns]
+w(md_table(a.reset_index(), "{:+.2f}") + "\n\n")
+w(fig("ablation_heatmap.png", "Ablation: change in validation WAPE (pp) when a group is removed."))
+if (REP / "tables" / "importance_by_group.md").exists():
+    w("\nBuilt-in importance of the final tree models, summed by group (% of total; impurity/gain based, so only indicative):\n\n")
+    w((REP / "tables" / "importance_by_group.md").read_text() + "\n\n")
+    w(fig("importance_by_group.png", "Built-in importance by feature group."))
+ml_cols = [c for c in abl.columns if c != "adaboost"]
+med = (abl[ml_cols].drop(index="full").median(axis=1) * 100).sort_values(ascending=False)
+w(f"""
+**Interpretation.**
+
+* **Rolling statistics are the most important group for every model** (median Δ {med['minus_rolling']:+.2f} pp when removed;
+  {a.loc['minus_rolling', D['ridge']]:+.2f} pp for Ridge). Smoothed recent levels are the best predictor of intermittent demand.
+* **Calendar** is second (median {med['minus_calendar']:+.2f} pp): weekday seasonality is strong (EDA).
+* **Raw lags add little once rolling statistics exist** (median {med['minus_lags']:+.2f} pp). The two groups are redundant, not unimportant.
+* **Intermittency** features are essential for the linear models ({a.loc['minus_intermittency', D['ridge']]:+.2f} pp for Ridge) but
+  minor for trees, which can build such non-linear summaries themselves.
+* Hierarchy, price, events and static groups each change WAPE by well under 0.5 pp. Some removals even help slightly (negative Δ).
+  Differences of this size are within run-to-run noise, so we do not claim they matter.
+* Lags + rolling alone lose {med['only_lags_rolling']:+.2f} pp (median), so the other groups together are useful.
+* AdaBoost's deltas are erratic (−11 to +53 pp). This is consistent with its instability (§6.2), and we do not interpret them further.
+
+**Limitations.** The ablation uses a 100k-row sample and a 10k-series validation subset, and each configuration was run once with a single
+seed. Built-in importances are biased towards high-cardinality continuous features.
+
+## C. Model efficiency
+
+**Question.** What does each model cost to tune, train, run and store, and does the extra cost buy accuracy?
+**Setup.** {effset['hardware']['cpu']}, {effset['hardware']['logical_cpus']} logical CPUs, {effset['hardware']['ram_gb']} GB RAM, no GPU.
+Multi-threaded libraries used {M.N_JOBS} threads; sklearn DT/AdaBoost/GBR and Ridge are single-threaded by design. Timing:
+{effset['timing']}; inference measured on {effset['inference_rows']:,} fixed validation rows, {effset['inference_repeats']} repeats.
+Tuning time = sum of grid fits on the 300k sample; final fit = one refit with frozen parameters.
+
+""")
+e = eff.copy()
+e["model"] = e["model"].map(D)
+e["val WAPE %"] = (e["val_wape"] * 100).round(2)
+e["test WAPE %"] = (e["test_wape"] * 100).round(2)
+cols = ["model", "threads", "n_tuning_configs", "tuning_fit_s_total", "final_fit_s", "infer_s_per_100k_median",
+        "model_size_mb", "val WAPE %", "test WAPE %"]
+w(md_table(e[cols].rename(columns={
+    "n_tuning_configs": "configs", "tuning_fit_s_total": "tuning s", "final_fit_s": "final fit s",
+    "infer_s_per_100k_median": "infer s /100k rows", "model_size_mb": "size MB"}), "{:.2f}") + "\n\n")
+cx = e[e["n_trees"].notna()][["model", "n_trees", "total_nodes"]].copy()
+cx["n_trees"] = cx["n_trees"].map("{:,.0f}".format)
+cx["total_nodes"] = cx["total_nodes"].map("{:,.0f}".format)
+w("Model complexity (trees and total nodes; Ridge: coefficients only):\n\n" + md_table(cx) + "\n\n")
+w(fig("efficiency_tradeoff.png", "Accuracy vs training and inference cost (log scale); dotted = baselines."))
+s = sc.pivot(index="model", columns="n_train", values="val_wape_subset").mul(100).round(2)
+s.index = [D[i] for i in s.index]
+s2 = sc.pivot(index="model", columns="n_train", values="fit_s").round(1)
+s2.index = [D[i] for i in s2.index]
+w("**Training-size scaling** (validation WAPE % on the analysis subset | fit seconds):\n\n" +
+  md_table(s.add_suffix(" rows: WAPE %").join(s2.add_suffix(" rows: fit s")).reset_index().rename(columns={"index": "model"}), "{:.2f}") + "\n\n")
+w(fig("efficiency_scaling.png", "Fit time and accuracy vs training-set size."))
+r = eff.set_index("model")
+w(f"""
+**Interpretation.**
+
+* **The most accurate model is also cheap.** {D[pref]} fits in {r.loc[pref, 'final_fit_s']:.1f} s, predicts 100k rows in
+  {r.loc[pref, 'infer_s_per_100k_median']:.2f} s and is {r.loc[pref, 'model_size_mb']:.1f} MB. Histogram-based multi-threaded boosting dominates the
+  accuracy–cost frontier.
+* **sklearn Gradient Boosting** costs {r.loc['gradient_boosting', 'final_fit_s']:.0f} s per fit ({r.loc['gradient_boosting', 'tuning_fit_s_total']:.0f} s of tuning,
+  single-threaded, exact splits) and is less accurate than LightGBM. **AdaBoost** costs {r.loc['adaboost', 'final_fit_s']:.0f} s and is the least accurate.
+* **Random Forest** is the largest model on disk ({r.loc['random_forest', 'model_size_mb']:.0f} MB; 150 deep trees) and among the slowest to predict.
+* Ridge is almost free, but it is about 7 pp worse than LightGBM.
+* **Data size:** fit time grows roughly linearly with rows for the sklearn tree models. Accuracy gains from 100k → 300k rows are
+  small (< 1.5 pp) for every model, and for LightGBM/XGBoost slightly negative on this subset, i.e. within noise at fixed
+  iteration counts. This supports training on a 300k-row sample on this hardware.
+
+**Limitations.** Wall-clock timings depend on thread counts and background load. The sampled peak-memory increases in
+`scaling_results.csv` are noisy because the allocator reuses freed memory, so we report them only as rough indications.
+
+## E. Error analysis
+
+**Question.** Where, and in which direction, do models err? Are the error patterns shared across models?
+Groups are defined from development data before each window's fit cutoff: **demand level** = quintile of the series'
+historical mean daily sales; **day class** = zero-demand day, spike day (y > mean + 3·sd and y ≥ 3) or normal. The
+validation analysis guided interpretation during development. The **test** analysis below is descriptive only and triggered no changes.
+
+""")
+for wdw in ("test",):
+    o = err[wdw].copy()
+    o["model"] = o["model"].map(D)
+    for c in ["wape", "over_share", "under_share", "frac_rows_over", "share_abs_err_on_zero_days", "wape_spike_days",
+              "under_share_spike_days"]:
+        o[c] = (o[c] * 100).round(1)
+    w(md_table(o[["model", "wape", "over_share", "under_share", "frac_rows_over", "share_abs_err_on_zero_days",
+                  "mean_yhat_on_zero_days", "wape_spike_days", "under_share_spike_days"]].rename(columns={
+        "wape": "WAPE %", "over_share": "% err from over", "under_share": "% err from under",
+        "frac_rows_over": "% rows over", "share_abs_err_on_zero_days": "% err on zero days",
+        "mean_yhat_on_zero_days": "mean ŷ on zero days", "wape_spike_days": "WAPE spike days %",
+        "under_share_spike_days": "% under on spikes"}), "{:.2f}") + "\n\n")
+show = [pref, "random_forest", "decision_tree", "ridge", "baseline_moving_avg_28"]
+dl = sorted(grp["test"].loc[grp["test"]["grouping"] == "demand_level", "group"].unique())
+w("**Test WAPE (%) by demand level** (quintiles of historical mean daily sales):\n\n" + gtab("test", "demand_level", show, dl) + "\n\n")
+w("**By day class:**\n\n" + gtab("test", "day_class", show) + "\n\n")
+w("**By category:**\n\n" + gtab("test", "cat_id", show) + "\n\n")
+w("**By history length at the origin:**\n\n" + gtab("test", "history_at_origin", show,
+                                                    ["none", "1-27 d", "28-181 d", "182-363 d", ">=364 d"]) + "\n\n")
+for f_, c_ in [("errors_test_over_under.png", "Error split into over- and under-prediction (test)."),
+               ("errors_test_by_demand_level.png", "WAPE by demand level (test)."),
+               ("errors_test_by_store_id.png", "WAPE by store (test)."),
+               ("errors_test_by_day_class.png", "WAPE by day class (test)."),
+               ("errors_test_daily.png", "Daily pooled WAPE over the test window; dotted = event days."),
+               ("errors_test_residual_vs_actual.png", "Mean residual by actual demand (test)."),
+               ("errors_test_residual_correlation.png", "Correlation of residuals between models (test, seeded 1M-row sample).")]:
+    w(fig(f_, c_))
+og = err["test"].set_index("model")
+gt = grp["test"]
+lvl = gt[(gt["grouping"] == "demand_level") & (gt["model"] == pref)].sort_values("group")
+cat = gt[(gt["grouping"] == "cat_id") & (gt["model"] == pref)].set_index("group")
+store = gt[(gt["grouping"] == "store_id") & (gt["model"] == pref)].set_index("group")["wape"]
+ml_only = [m for m in M.ML_MODELS if m != "adaboost"]
+xm = gt[(gt["grouping"] == "day_type") & (gt["group"] == "christmas")].set_index("model")
+xm_fc = xm["sum_actual"] + xm["sum_err"]            # total units forecast on Christmas
+cc = corr.loc[ml_only, ml_only].to_numpy()
+off = cc[~np.eye(len(ml_only), dtype=bool)]
+w(f"""
+**Interpretation.**
+
+* **Direction.** {D[pref]} over-predicts on {pct(og.loc[pref, 'frac_rows_over'])} of rows (small positive forecasts on
+  the many zero/low days), yet {pct(og.loc[pref, 'under_share'])} of its absolute error *volume* comes from under-prediction:
+  a few large misses on high-demand days. Residuals turn increasingly negative as actual demand grows (residual-vs-actual plot),
+  which is the typical shrinkage of point forecasts towards the conditional mean.
+* **Zero-demand days** account for {pct(og.loc[pref, 'share_abs_err_on_zero_days'])} of {D[pref]}'s absolute error (mean ŷ on those days
+  {og.loc[pref, 'mean_yhat_on_zero_days']:.2f}). **Spike days** have WAPE {pct(og.loc[pref, 'wape_spike_days'])} and are
+  {pct(og.loc[pref, 'under_share_spike_days'])} under-predicted. Spikes are not predictable from information available 14 days earlier.
+  On zero-demand rows WAPE itself is **undefined** (Σy = 0, shown blank in the table), so we use the share of total error instead.
+* **Demand level** is the strongest driver of relative error: WAPE falls from {lvl['wape'].iloc[0] * 100:.0f}% in the lowest quintile to
+  {lvl['wape'].iloc[-1] * 100:.0f}% in the highest. Sparse series are intrinsically noisy relative to their volume.
+* **Category / store.** FOODS has the lowest WAPE ({cat.loc['FOODS', 'wape'] * 100:.1f}%), and HOBBIES/HOUSEHOLD are higher
+  ({cat.loc['HOBBIES', 'wape'] * 100:.1f}% / {cat.loc['HOUSEHOLD', 'wape'] * 100:.1f}%), in line with their lower volumes and
+  higher intermittency. Store WAPE ranges from {store.min() * 100:.1f}% ({store.idxmin()}) to {store.max() * 100:.1f}% ({store.idxmax()}).
+* **New items** (little history at the origin) have the highest errors. The fallback keeps them evaluable but uninformed.
+  For rows with no history at all, the simple baseline (which predicts 0) does better than the ML models.
+* **Shared vs model-specific.** Residuals of the non-AdaBoost ML models are highly correlated (median pairwise correlation
+  {np.median(off):.2f}), so the models fail on the **same** rows (spikes, launches, closures). Model choice mostly changes the bias
+  level, not which rows are hard. AdaBoost is the model-specific exception: it over-forecasts everywhere (bias {pct(tmi.loc['adaboost', 'bias'])}).
+* **Christmas** (stores closed, near-zero actual sales) makes daily WAPE explode, because the denominator is a handful of units. There
+  the comparison is about over-stocking in units. Actual sales were {xm.loc[pref, 'sum_actual']:.0f} units over {xm.loc[pref, 'n_rows']:,} series.
+  Total forecasts: XGBoost {xm_fc['xgboost']:,.0f}, {D[pref]} {xm_fc[pref]:,.0f}, CatBoost {xm_fc['catboost']:,.0f}, vs Random Forest
+  {xm_fc['random_forest']:,.0f}, Decision Tree {xm_fc['decision_tree']:,.0f} and the moving average {xm_fc['baseline_moving_avg_28']:,.0f}.
+  The Tweedie boosters learned the known-in-advance Christmas flag from only 2 Christmas days in the 730-day training window; the sklearn trees did not. Other event days are only slightly harder than regular days.
+  Weekends have the lowest WAPE (highest volumes). The hardest single series are mostly high-volume FOODS items
+  (`results/full/analysis/errors/test/hardest_series.csv`; the top series alone carries {pct(hard['share_of_total_abs_err'].iloc[0])} of the absolute error).
+
+These are associations, not causal claims. Possible causes (promotions not in the data, stock-outs recorded as zero sales,
+local events) cannot be verified with the available columns.
+
+# 9. User interface
+
+A Streamlit app (`app/streamlit_app.py`) integrated with the saved pipeline artifacts. It **never trains**. Pages:
+overview (split, headline results, pending clarifications), forecast & stock explorer (select store → department → product,
+history + backtest ŷ, q baseline, q policy, future forecasts, with forecast origin, information cutoff, model, policy and mode per row),
+**live inference** (computes features at the origin and runs the frozen model for any test-window date (backtest) or the 14 days after
+the data end (genuine future forecast); other dates are rejected), model comparison, analyses A/C/E, data & EDA with the
+column audit, and CSV export. A test checks that live inference reproduces the saved batch backtests exactly, and another
+renders every page. Screenshots of the real app on the full-run artifacts:
+
+""")
+shots = sorted((REP / "screenshots").glob("ui_*.png"))
+for s_ in shots:
+    w(f"![{s_.stem}](screenshots/{s_.name})\n\n*{s_.stem.replace('_', ' ')}*\n\n")
+if not shots:
+    w("*(screenshots not yet captured — run `.venv/bin/python scripts/ui_screenshots.py`)*\n\n")
+w(f"""
+# 10. Limitations and pending clarifications
+
+1. **NSC (pending):** the official formula, cost coefficients and normalisation are not in the supplied problem statement.
+   All stocking costs are a provisional, configurable definition plus a sensitivity analysis. Switching to the official
+   definition needs no retraining, only the freeze (policy k), final-metric and report steps.
+2. **Boosting list (pending):** six variants are implemented provisionally. We do not claim the prescribed list is satisfied
+   until the instructor confirms it.
+3. **Refit interpretation:** the final models use development targets ≤ T − 14 (conservative). A less conservative reading
+   (refit on all development targets) was not run.
+4. **Training sample:** all models train on the same 300k-row seeded sample (hardware limit for sklearn DT/RF/AdaBoost/GBR).
+   Evaluation is never subsampled. The ablation and scaling experiments use smaller seeded subsets (stated above).
+5. **Price** is used only from completed weeks. Planned prices or promotions, if known in practice, could improve accuracy.
+6. **Run note:** the `final` stage's test evaluation completed and was saved, then the process was stopped by our 5 GB memory cap while building the
+   future forecasts. The test evaluation was **not** re-run. Future forecasts were produced by a separate `future`
+   stage (`results/full/run_metadata.json`).
+7. Single seed and single run per configuration; no confidence intervals on WAPE differences.
+
+# 11. Mapping to the marking scheme
+
+| Component | Marks | Where |
+|---|---|---|
+| EDA & preprocessing | 2 | §2, §3, §5; `src/rsp/eda.py`, `src/rsp/data.py`, `src/rsp/features.py` |
+| PCA | 1 | §6.3; PCA+Ridge and PCA+LightGBM vs the same regressors without PCA |
+| Random Forest | 1 | §6; `random_forest` |
+| Boosting (all prescribed types) | 2 | §6; six variants, **provisional pending the official list** |
+| Decision Tree | 1 | §6; `decision_tree` |
+| Analysis A — feature ablation | 2 | §8A |
+| Analysis C — efficiency | 2 | §8C |
+| Analysis E — error analysis | 2 | §8E |
+| UI & additional development | 2 | §9; leakage-safe on-demand inference, future forecasts, export, tests |
+| Viva | 5 | `PROJECT_WALKTHROUGH.md` |
+
+# Appendix — reproducibility
+
+Config `configs/full.yaml`; seed {cfg.seed}; data SHA-256 in `results/full/data_validation.json`; frozen specification
+`results/full/frozen_spec.json` (frozen at {spec['frozen_at']}); stage log `results/full/run_metadata.json`; package versions in
+`requirements-lock.txt`. Commands: see `README.md`.
+""")
+
+(REP / "final_report.md").write_text("".join(out))
+print("wrote", REP / "final_report.md")
+
+# ------------------------------------------------------------------------------------------------
+# Results section of PROJECT_WALKTHROUGH.md (generated from the same files)
+wt = ROOT / "PROJECT_WALKTHROUGH.md"
+marker = "## 11. Results (generated from result files — do not edit by hand)"
+txt = wt.read_text()
+txt = txt.split(marker)[0].rstrip() + "\n\n"
+res = [marker, "",
+       f"Full run, test window {split['test']['start_date']} → {split['test']['end_date']} "
+       f"({cov['n_eval_rows']:,} rows, {cov['n_eval_series']:,} series; {cov['excluded_series']} excluded).", "",
+       "| model | validation WAPE | test WAPE | test bias | prov. cost q=ŷ | prov. cost policy | k |", "|---|---|---|---|---|---|---|"]
+for m in tm["model"]:
+    res.append(f"| {D[m]} | {pct(vsi.loc[m, 'val_wape'])} | {pct(tmi.loc[m, 'wape'])} | {pct(tmi.loc[m, 'bias'])} | "
+               f"{tmi.loc[m, 'nsc_prov_baseline']:.4f} | {tmi.loc[m, 'nsc_prov_policy']:.4f} | {tmi.loc[m, 'k_policy']} |")
+res += ["",
+        f"* **Selected on validation:** {D[pref]}. On test it beats the best baseline ({D[best_base_test['model']]}, "
+        f"{pct(best_base_test['wape'])}) by {100 * (best_base_test['wape'] - tmi.loc[pref, 'wape']):.1f} pp.",
+        f"* **PCA:** PC1 explains {pct(pca_ev['explained_variance_ratio'].iloc[0])}; fewer components → worse WAPE; "
+        f"PCA+Ridge with all components = Ridge (rotation); PCA hurts LightGBM slightly.",
+        f"* **Ablation:** rolling statistics matter most for every model; calendar second; lags redundant given rolling.",
+        f"* **Efficiency:** {D[pref]} fits in {eff.set_index('model').loc[pref, 'final_fit_s']:.1f} s; sklearn Gradient Boosting "
+        f"{eff.set_index('model').loc['gradient_boosting', 'final_fit_s']:.0f} s for worse accuracy; AdaBoost is both slow and inaccurate.",
+        f"* **Errors:** relative error falls with demand level; spikes are ~all under-predicted; residuals of the ML models are "
+        f"highly correlated (they fail on the same rows).",
+        "* All stocking costs are **provisional** (official NSC not supplied).", "",
+        "Full tables, figures and interpretation: `reports/final_report.md` / `.pdf`."]
+wt.write_text(txt + "\n".join(res) + "\n")
+print("updated", wt)

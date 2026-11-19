@@ -1,0 +1,6 @@
+{
+  "rows": 300000,
+  "no_history_at_origin": 945,
+  "history_lt_28_days": 2793,
+  "history_lt_364_days(lag_364 imputed)": 35082
+}

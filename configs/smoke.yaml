@@ -1,0 +1,63 @@
+# Smoke-test configuration: same code path, tiny sizes. Results are NOT project results.
+run_name: smoke
+data_dir: Dataset
+artifact_dir: artifacts/smoke
+results_dir: results/smoke
+figures_dir: results/smoke/figures
+seed: 42
+horizon: 14
+test_frac: 0.10
+val_days: null
+series_subset: 300                  # seeded random subset of series, chosen without looking at sales
+
+training:
+  window_days: 730
+  n_rows: 8000
+
+cost:
+  c_u: 2.0
+  c_o: 1.0
+  sensitivity_ratios: [1.0, 2.0, 4.0]
+
+policy:
+  k_grid: [0.0, 0.25, 0.5, 1.0]
+
+models:
+  decision_tree:
+    grid: {max_depth: [6], min_samples_leaf: [50]}
+  random_forest:
+    fixed: {n_estimators: 20, max_features: 0.5}
+    grid: {max_depth: [8], min_samples_leaf: [20]}
+  adaboost:
+    fixed: {n_estimators: 10, learning_rate: 0.5, loss: linear}
+    grid: {base_max_depth: [4], base_min_samples_leaf: [50]}
+  gradient_boosting:
+    fixed: {n_estimators: 20, subsample: 0.8, min_samples_leaf: 50}
+    grid: {max_depth: [3], learning_rate: [0.1]}
+  hist_gradient_boosting:
+    fixed: {max_iter: 30, min_samples_leaf: 50}
+    grid: {max_leaf_nodes: [31], loss: [squared_error, poisson]}
+  xgboost:
+    fixed: {n_estimators: 30, learning_rate: 0.1, subsample: 0.8, colsample_bytree: 0.8}
+    grid: {max_depth: [4], objective: ["reg:squarederror"]}
+  lightgbm:
+    fixed: {n_estimators: 30, learning_rate: 0.1, subsample: 0.8, subsample_freq: 1, colsample_bytree: 0.8}
+    grid: {num_leaves: [31], objective: [regression, tweedie]}
+  catboost:
+    fixed: {iterations: 30, learning_rate: 0.1}
+    grid: {depth: [4], loss_function: [RMSE]}
+  ridge:
+    grid: {alpha: [1.0, 100.0]}
+  pca_ridge:
+    grid: {n_components: [3, 8, null]}
+  pca_lightgbm:
+    grid: {n_components: [5, null]}
+
+ablation:
+  n_rows: 5000
+  eval_series: 150
+
+efficiency:
+  train_sizes: [2000]
+  inference_rows: 5000
+  inference_repeats: 2

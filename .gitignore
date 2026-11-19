@@ -1,0 +1,13 @@
+# raw data & archives (large; obtain separately)
+Dataset/
+*.zip
+# generated binaries, caches, logs
+artifacts/
+logs/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# smoke outputs are disposable; full-run results/ (small CSV/JSON) and reports/ are kept
+results/smoke/

@@ -1,0 +1,12 @@
+k,nsc_prov,model
+0.0,1.3729463314280588,baseline_seasonal_naive_14
+0.1,1.3707908217421094,baseline_seasonal_naive_14
+0.2,1.3703147795427761,baseline_seasonal_naive_14
+0.3,1.3728577467378462,baseline_seasonal_naive_14
+0.4,1.3792802306951175,baseline_seasonal_naive_14
+0.5,1.3902404188329034,baseline_seasonal_naive_14
+0.6,1.406236767728009,baseline_seasonal_naive_14
+0.8,1.4540084024291644,baseline_seasonal_naive_14
+1.0,1.5222027970411134,baseline_seasonal_naive_14
+1.25,1.6333149360317691,baseline_seasonal_naive_14
+1.5,1.7685853157345428,baseline_seasonal_naive_14

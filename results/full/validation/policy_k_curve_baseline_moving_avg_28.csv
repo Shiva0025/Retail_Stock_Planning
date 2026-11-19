@@ -1,0 +1,12 @@
+k,nsc_prov,model
+0.0,1.1808010602788122,baseline_moving_avg_28
+0.1,1.175236850502166,baseline_moving_avg_28
+0.2,1.177023942720703,baseline_moving_avg_28
+0.3,1.1857792244855299,baseline_moving_avg_28
+0.4,1.2012358394429663,baseline_moving_avg_28
+0.5,1.2229764011860056,baseline_moving_avg_28
+0.6,1.250614432539322,baseline_moving_avg_28
+0.8,1.3220452937179048,baseline_moving_avg_28
+1.0,1.4122833258473027,baseline_moving_avg_28
+1.25,1.5470755825816218,baseline_moving_avg_28
+1.5,1.7016390215874526,baseline_moving_avg_28
