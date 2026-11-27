@@ -1,0 +1,4 @@
+# keep Unix line endings for shell scripts (Windows checkouts would break them)
+*.sh text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf

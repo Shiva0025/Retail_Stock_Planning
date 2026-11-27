@@ -263,7 +263,7 @@ elif page == "Model comparison":
     st.title("Model benchmarking")
     t1, t2, t3, t4 = st.tabs(["Validation (selection)", "Final test (frozen)", "PCA pipelines", "WRMSSE (supporting)"])
     with t1:
-        st.caption("All models: same 300k training rows (targets ≤ V−14), same validation rows, ~4 pre-declared configs each.")
+        st.caption("All models: same 300k training rows (targets ≤ V−14), same validation rows, 4–18 pre-declared configs each.")
         v = val_summary.copy()
         v["val_wape"] = (v["val_wape"] * 100).round(2)
         st.dataframe(v[["display", "val_wape", "n_configs", "tuning_fit_s_total", "params"]], hide_index=True,

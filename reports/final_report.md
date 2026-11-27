@@ -754,7 +754,7 @@ renders every page. Screenshots of the real app on the full-run artifacts:
    (official NSC, boosting set): every metric was identical. (c) **v2 = this report.** Before running it we declared (in
    `configs/full.yaml`) wider grids for every model, each containing the v1 choice, mainly because v1's AdaBoost grid had fixed its
    learning rate and loss and AdaBoost failed. The plan to make v2 the official run was stated before its test scores were known and was
-   kept after seeing them; selection within v2 still uses validation WAPE only. v1 outputs are kept locally (`archive/`, not in the repository); v1 grids: `configs/full_v1.yaml`.
+   kept after seeing them; selection within v2 still uses validation WAPE only. v1 summary results: `results/full_v1/`; v1 grids: `configs/full_v1.yaml`.
 
    | model | val WAPE v1 → v2 | test WAPE v1 → v2 | test NSC policy v1 → v2 | test bias v1 → v2 | test WRMSSE v1 → v2 |
    |---|---|---|---|---|---|

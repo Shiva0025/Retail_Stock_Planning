@@ -17,3 +17,5 @@ altair>=5.0            # interactive charts in the UI
 pytest>=8.0
 # Optional: only for scripts/ui_screenshots.py (uses the installed Google Chrome)
 playwright>=1.40
+# Download of the pre-trained results from Google Drive (scripts/get_artifacts.py --download)
+gdown>=5.0

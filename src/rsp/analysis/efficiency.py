@@ -67,11 +67,8 @@ def _pool(ctx: Ctx, cfg: Config):
 
 
 def _rss_mb() -> float:
-    with open("/proc/self/status") as f:
-        for line in f:
-            if line.startswith("VmRSS:"):
-                return int(line.split()[1]) / 1024
-    return 0.0
+    import psutil
+    return psutil.Process().memory_info().rss / 2**20
 
 
 def _cgroup_cap_mb() -> float | None:

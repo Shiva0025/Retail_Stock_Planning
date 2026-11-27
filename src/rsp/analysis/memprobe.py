@@ -18,11 +18,23 @@ import time
 
 
 def _status_mb(key: str) -> float:
-    with open("/proc/self/status") as f:
-        for line in f:
-            if line.startswith(key + ":"):
-                return int(line.split()[1]) / 1024.0      # kB -> MB
-    raise RuntimeError(key)
+    """VmRSS / VmHWM in MB. Linux reads /proc; other systems fall back to psutil / resource (less precise)."""
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith(key + ":"):
+                    return int(line.split()[1]) / 1024.0      # kB -> MB
+    except OSError:
+        pass
+    import psutil
+    mi = psutil.Process().memory_info()
+    if key == "VmRSS":
+        return mi.rss / 2**20
+    if hasattr(mi, "peak_wset"):                              # Windows: peak working set
+        return mi.peak_wset / 2**20
+    import resource                                           # macOS: ru_maxrss in bytes
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return r / 2**20 if sys.platform == "darwin" else r / 1024.0
 
 
 def _reset_hwm():

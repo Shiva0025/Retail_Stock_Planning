@@ -63,6 +63,7 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
 | Experiment metadata (config, seeds, data SHA-256, split, stage status) | `results/full/frozen_spec.json`, `run_metadata.json`, `data_validation.json` | ✅ |
 | README, walkthrough, report (MD + PDF), presentation outline | root + `reports/` | ✅ |
 | .gitignore for data, archives, artifacts | `.gitignore` | ✅ |
+| Clean setup on another computer | README §1 (step by step, Windows/macOS/Linux); pre-trained results on Google Drive with per-file SHA-256 manifest (`scripts/get_artifacts.py`, `configs/artifacts_manifest.json`); setup checker (`scripts/check_setup.py`, dataset SHA-256); cross-platform stage runner (`scripts/run_stages.py`); verified in a fresh copy of the repository (all 7 app pages + live inference, report rebuilt identically) | ✅ |
 
 ## E. Execution record (honest notes)
 

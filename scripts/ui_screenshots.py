@@ -20,7 +20,7 @@ PORT = 8765
 NAMES = ["overview", "explorer", "live_inference", "model_comparison", "analyses", "data_eda", "export"]
 
 (ROOT / "logs").mkdir(exist_ok=True)
-srv = subprocess.Popen([str(ROOT / ".venv/bin/streamlit"), "run", "app/streamlit_app.py", "--server.headless", "true",
+srv = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true",
                         "--server.port", str(PORT), "--browser.gatherUsageStats", "false"], cwd=ROOT,
                        env={**os.environ, "RSP_CONFIG": cfg},
                        stdout=open(ROOT / "logs/ui_screenshot_server.log", "w"), stderr=subprocess.STDOUT)
@@ -32,7 +32,10 @@ try:
         except Exception:
             time.sleep(1)
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
+        try:
+            browser = p.chromium.launch(channel="chrome", headless=True)   # installed Google Chrome
+        except Exception:
+            browser = p.chromium.launch(headless=True)                     # `python -m playwright install chromium`
         page = browser.new_page(viewport={"width": 1500, "height": 1100})
         for i, name in enumerate(NAMES):
             page.goto(f"http://localhost:{PORT}/?page={i}&run=1")

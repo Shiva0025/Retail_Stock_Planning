@@ -56,7 +56,7 @@ tmi = tm.set_index("model")
 vsi = vs.set_index("model")
 best_base_test = tm[tm["model"].str.startswith("baseline")].sort_values("wape").iloc[0]
 cu, co = cfg.cost["c_u"], cfg.cost["c_o"]
-V1 = ROOT / "archive" / "results_full_v1_20261119_1841"        # earlier run (kept locally, not in git)
+V1 = ROOT / "results" / "full_v1"        # earlier run: summary files only (report §10)
 v1_tm = pd.read_csv(V1 / "final" / "test_metrics.csv").set_index("model") if (V1 / "final").exists() else None
 v1_vs = pd.read_csv(V1 / "validation" / "validation_summary.csv").set_index("model") if (V1 / "validation").exists() else None
 v1_wr = (pd.read_csv(V1 / "analysis" / "wrmsse" / "wrmsse_project_protocol.csv").query("window == 'test'").set_index("model")["wrmsse"]
@@ -625,7 +625,7 @@ w(f"""
    (official NSC, boosting set): every metric was identical. (c) **v2 = this report.** Before running it we declared (in
    `configs/full.yaml`) wider grids for every model, each containing the v1 choice, mainly because v1's AdaBoost grid had fixed its
    learning rate and loss and AdaBoost failed. The plan to make v2 the official run was stated before its test scores were known and was
-   kept after seeing them; selection within v2 still uses validation WAPE only. v1 outputs are kept locally (`archive/`, not in the repository); v1 grids: `configs/full_v1.yaml`.
+   kept after seeing them; selection within v2 still uses validation WAPE only. v1 summary results: `results/full_v1/`; v1 grids: `configs/full_v1.yaml`.
 {v1v2_table}
    v2 improves WAPE (the primary metric) and fixes AdaBoost, but the larger LightGBM (1023 leaves, at the edge of its grid) under-forecasts
    more, which costs NSC and WRMSSE. We report this trade-off instead of choosing the run with the better test numbers.

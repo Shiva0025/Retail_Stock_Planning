@@ -13,3 +13,6 @@ __pycache__/
 results/smoke/
 kaggle/submission.csv
 archive/
+# Google Drive bundles built by scripts/bundle_artifacts.py, and downloads
+dist/
+downloads/
