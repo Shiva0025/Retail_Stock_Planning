@@ -164,7 +164,7 @@ def build_report_assets(cfg: Config):
             tmd[c] = (tmd[c] * 100).round(2)
         (td / "test_metrics.md").write_text(md_table(tmd, "{:.3f}"))
         _bar(tm.rename(columns={"wape": "test_wape"}), "test_wape", fd / "benchmark_test_wape.png",
-             "Final TEST WAPE by model (frozen configurations, single evaluation)")
+             "Final TEST WAPE by model (frozen v2 configurations)")
         sens_cols = [c for c in tm.columns if c.startswith("nsc_ratio")]
         if sens_cols:
             rows = []

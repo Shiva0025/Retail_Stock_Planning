@@ -6,7 +6,7 @@ negative); this is the only post-processing applied to y_hat.
 
 Boosting: the marking scheme says "all prescribed types"; the TA specified the set to use:
 AdaBoost, Gradient Boosting, XGBoost and LightGBM. (HistGradientBoosting and CatBoost were run in an
-earlier version and removed on the TA's instruction; their outputs are archived, not reported.)
+earlier version and removed on the TA's instruction; their outputs are not reported.)
 
 PCA is a dimensionality-reduction step, not a regressor, so it is benchmarked as a pipeline:
   numeric block -> log1p -> StandardScaler -> PCA(k)   (fitted on training rows only)

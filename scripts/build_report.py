@@ -187,11 +187,13 @@ remain usable as *lag inputs*.
 **Fixed model, rolling origin.** One model per window, fitted once. For each later target day *t*, its lag features are
 refreshed with actual sales up to *t − 14*, including test-window sales once they are ≥ 14 days old. This is information a
 retailer genuinely has. Test outcomes are never used to fit, tune, select features or choose policies. The `final` stage refuses
-to run without a frozen specification and refuses to run a second time.
+to run without a frozen specification and refuses to overwrite existing test results. Within a run the test window is scored once;
+across the project it was scored in three runs (§10).
 
-**Leakage tests** (`tests/test_features_leakage.py`): changing every sale and price after the origin leaves both
-the features and a fitted model's prediction bit-identical. Changing the origin day itself does change them,
-so the test is sensitive. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
+**Leakage tests** (`tests/test_features_leakage.py`): on test data built from the real calendar, changing every sale and price
+after the origin leaves both the features and a fitted model's prediction bit-identical for the tested target days. Changing the
+origin day itself does change them, so the test is sensitive. This is evidence for the feature builder, which is where future values
+could enter; it is not a formal proof for every code path. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
 training cutoffs, split boundaries and full eligible coverage (30 tests in the suite, all passing).
 
 # 5. Feature engineering
@@ -236,7 +238,7 @@ w(f"""
 The selection rule (lowest validation WAPE among ML models) chose **{D[pref]}** ({pct(vsi.loc[pref, 'val_wape'])}).
 Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
 
-## 6.2 Final test results (frozen choices, evaluated once)
+## 6.2 Final test results (frozen v2 choices)
 
 """)
 t = tm.copy()
@@ -247,7 +249,7 @@ w(md_table(t[["model", "wape", "mae", "rmse", "bias", "nsc_baseline", "nsc_polic
               "fill_rate_baseline", "fill_rate_policy"]].rename(columns={
     "wape": "WAPE %", "bias": "bias %", "nsc_baseline": "NSC q=ŷ", "nsc_policy": "NSC q=ŷ+kσ",
     "k_policy": "k", "fill_rate_baseline": "fill % q=ŷ", "fill_rate_policy": "fill % policy"}), "{:.3f}") + "\n\n")
-w(fig("benchmark_test_wape.png", "Final test WAPE (frozen configurations, single evaluation)."))
+w(fig("benchmark_test_wape.png", "Final test WAPE (frozen v2 configurations)."))
 w(fig("val_vs_test_wape.png", "Validation vs test WAPE: the ranking chosen on validation holds on test."))
 rho = pd.Series(vsi["val_wape"]).rank().corr(tmi["wape"].rank())
 ml_t = tmi[tmi.index.isin(M.ML_MODELS)]
@@ -300,13 +302,18 @@ sw["model"] = sw["model"].map(D)
 w(md_table(sw[["model", "k", "val WAPE %", "fit_s"]], "{:.2f}") + "\n\n")
 w(fig("pca_analysis.png", "Left: explained variance (training rows). Right: validation WAPE vs number of components; dotted = same regressor without PCA."))
 k80 = int((pca_ev["cumulative"] >= 0.8).idxmax()) + 1
+_rv = np.load(cfg.preds_out / "val" / "ridge.npy"); _pv = np.load(cfg.preds_out / "val" / "pca_ridge.npy")
+rp_corr, rp_mad, rp_max = float(np.corrcoef(_rv, _pv)[0, 1]), float(np.abs(_rv - _pv).mean()), float(np.abs(_rv - _pv).max())
 w(f"""
 **Interpretation.** PC1 alone explains {pct(pca_ev['explained_variance_ratio'].iloc[0])} of the numeric variance. It is
-essentially the overall sales level, because lags and rolling means are highly correlated. {k80} components reach 80%. Yet
+essentially the overall sales level, because lags and rolling means are highly correlated. {k80} is the smallest number of
+components that explains at least 80% ({pct(pca_ev['cumulative'].iloc[k80 - 2])} with {k80 - 1}, {pct(pca_ev['cumulative'].iloc[k80 - 1])} with {k80}). Yet
 **accuracy falls steadily as components are dropped** (PCA+Ridge from {pct(vsi.loc['ridge', 'val_wape'])} with all components to
 {pct(tl[(tl['model'] == 'pca_ridge') & tl['params'].str.contains("'n_components': 3}")]['val_wape'].iloc[0])} with 3). The
 low-variance directions still carry predictive signal (e.g. zero-share, recency, price changes). With all components, PCA is a pure
-rotation, and Ridge's predictions are unchanged (Ridge's L2 penalty is rotation-invariant), as the identical WAPEs confirm. For LightGBM, PCA
+rotation. Ridge's L2 penalty is rotation-invariant, so in exact arithmetic PCA+Ridge and Ridge give the same predictions. We checked
+the predictions directly, not only the WAPEs: on the validation rows they correlate at {rp_corr:.5f}, with a mean absolute difference of
+{rp_mad:.4f} units (largest {rp_max:.2f}). We attribute the small remaining differences to 32-bit floating-point arithmetic. For LightGBM, PCA
 hurts slightly (test {pct(tmi.loc['pca_lightgbm', 'wape'])} vs {pct(tmi.loc['lightgbm', 'wape'])}): trees split on one axis at
 a time, and rotated components mix features that were individually informative. **Conclusion:** dimensionality reduction does not pay
 off here. The feature set is already small (38 columns), so there is no curse of dimensionality to remove.
@@ -412,7 +419,10 @@ w(f"""
 
 * **Rolling statistics are the most important group for every model** (median Δ {med['minus_rolling']:+.2f} pp when removed;
   {a.loc['minus_rolling', D['ridge']]:+.2f} pp for Ridge). Smoothed recent levels are the best predictor of intermittent demand.
-* **Calendar** is second (median {med['minus_calendar']:+.2f} pp): weekday seasonality is strong (EDA).
+* **Calendar** features cost little when removed (median {med['minus_calendar']:+.2f} pp), even though EDA shows a strong weekday
+  pattern. The pattern is still available without them: every lag (14, 21, 28, 35, 42, 364 days) is a whole number of weeks, so it
+  falls on the same weekday as the target, and `dow_mean_4` (rolling group) is a same-weekday average. Removing the calendar group
+  therefore removes the weekday *columns*, not the weekday *information*.
 * **Raw lags add little once rolling statistics exist** (median {med['minus_lags']:+.2f} pp). The two groups are redundant, not unimportant.
 * **Intermittency** features are essential for the linear models ({a.loc['minus_intermittency', D['ridge']]:+.2f} pp for Ridge) but
   not for trees, which can build such non-linear summaries themselves (for LightGBM and XGBoost, removing them even lowered WAPE in this single run:

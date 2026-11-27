@@ -1,6 +1,6 @@
 # Project Walkthrough — for every team member
 
-This document explains the project end to end, so that any one of us can defend any part of it in the viva.
+This document explains the project end to end, so that any one of us can explain any part of it.
 Numbers quoted in §9 come from the saved result files of the full run (paths given); nothing is typed in by hand.
 
 ---
@@ -91,7 +91,7 @@ so "column t − 14" always means 14 calendar days earlier.
 mean up to the origin, or 0 if there is no history at all, and `hist_len` tells the model how much history exists. No eligible series is dropped.
 Counts of rows needing this fallback: `results/full/features/fallback_*.json`.
 
-**Proof by test.** `tests/test_features_leakage.py::test_leakage_features_and_prediction_unchanged` replaces every sale
+**Leakage test.** `tests/test_features_leakage.py::test_leakage_features_and_prediction_unchanged` replaces every sale
 *and price* after the origin with random values and checks that the features **and a fitted model's prediction** stay bit-identical.
 A companion test checks that changing the origin day itself *does* change the features, so the first test can actually catch a leak.
 
@@ -166,41 +166,6 @@ See §11 at the end of this file (generated from the result files by `scripts/bu
   what the hierarchy features need) and runs the saved model. A test confirms it reproduces the saved backtest values.
 * The UI never trains. It labels test-window outputs as **historical backtests** and the 14 days after the data end as
   **genuine future forecasts**. It rejects dates inside the training period, because those would be in-sample.
-
-## Likely viva questions (answers specific to this implementation)
-
-1. **Why not a random train/test split?** Rows from the future would train a model that is then scored on the past. In time series,
-   that leaks seasonal and trend information. The statement also forbids it.
-2. **Why is lag 7 not a feature?** For target t, day t−7 is after the origin t−14, so it is unknown when the decision is made. The smallest lag is 14.
-3. **How do you know there is no leakage?** By construction (only positions ≤ origin are read; models are fitted on targets ≤ cutoff) and by test
-   (changing everything after the origin leaves predictions bit-identical).
-4. **Test sales are used as lag features later in the test window — isn't that leakage?** No. On 2016-03-01 the retailer
-   knows sales up to 2016-02-16. Using them as inputs is realistic. They are never used to fit, tune or select anything.
-5. **Why sample 300k training rows?** sklearn's DT/RF/AdaBoost/GBR are CPU-only and cannot fit ~40M rows in 14 GB RAM. All models use the same sample,
-   so the comparison is fair. Evaluation uses every eligible row. The efficiency analysis shows how accuracy changes with sample size.
-6. **Why WAPE instead of MAPE?** MAPE divides by y, which is 0 on ~60% of days. WAPE pools the errors, so it is defined whenever total demand > 0.
-7. **Squared-error models vs WAPE?** WAPE is an absolute-error metric (its optimum is the median), while squared loss targets the mean.
-   We let the tuning grid try count-aware losses (Poisson/Tweedie) where the library supports them, and pick on validation WAPE.
-8. **What does PCA buy you?** Decorrelated inputs for Ridge and fewer dimensions. Our sweep shows how much accuracy each k keeps (see results).
-   Tree models do not need decorrelated inputs, so PCA mostly costs them accuracy.
-9. **Why did AdaBoost do badly?** AdaBoost.R2 up-weights the rows with the largest relative error. With heavy-tailed counts those are rare spikes, so later
-   trees chase outliers, and the weighted-median combination becomes unstable. This is a property of the algorithm on this data, not a bug; we report it as is.
-10. **Why is q different from ŷ?** ŷ estimates demand; q is a business decision that also depends on costs. Under-stocking is assumed to cost more, so q ≥ ŷ.
-11. **What is WRMSSE and why does it rank models differently from WAPE?** WRMSSE is the official M5 metric. It scales each series'
-    RMSE by its naive one-step error and averages over 12 aggregation levels (total, state, store, …, item×store), weighted by dollar sales.
-    It therefore rewards forecasts that *add up* correctly. Our Tweedie LightGBM was selected on item-level WAPE. It under-forecasts total sales
-    (−28.6% on validation, −22.9% on test), so it is best on WAPE but poor on WRMSSE (test 1.416, worse than the naive baselines), where
-    Gradient Boosting (0.816) and Random Forest (0.833) are best. We did not switch models after seeing that, because the selection rule was
-    fixed before testing.
-12. **How do you know your WRMSSE code is right?** Two unit tests check it (a perfect forecast scores 0; a hand-computed example scores 1).
-    As an outside check, it also reproduced the score Kaggle gave our one M5 competition submission (see README).
-13. **Which open questions did the course staff resolve?** NSC: the official formula equals what we implemented (c_u = 2, c_o = 1, ÷ Σy). Boosting: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. The TA also allowed additional metrics of our choice, so we added WRMSSE.
-14. **If you run it again, do you get the same numbers?** Yes. We re-ran all 12 stages of v1 from scratch and every validation and test metric
-    (e.g. v1 LightGBM test WAPE 73.04%, NSC 1.124) was identical, because the seed (42), data, grids and features are fixed.
-15. **Why are there two versions (v1, v2)?** v1's AdaBoost grid fixed learning rate 0.5 and linear loss, and AdaBoost failed (131% test WAPE,
-    already 124% on validation). For v2 we declared wider grids for every model before running (`configs/full.yaml`; v1: `configs/full_v1.yaml`),
-    then tuned, froze and scored as before. v2 is official: LightGBM test WAPE 71.03%, NSC with policy 1.130, AdaBoost 76.98%. The test window
-    has therefore been scored three times (v1, its reproduction, v2); no choice was made on test results. Full comparison: report §10.
 
 ## 11. Results (generated from result files — do not edit by hand)
 

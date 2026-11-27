@@ -302,7 +302,7 @@ Optional extras:
 * **ŷ** — forecast of units sold on day *t*, scored with **WAPE** (primary metric).
 * **q** — units to stock for day *t*, scored with **NSC** (official decision metric). The baseline **q = ŷ** is always reported;
   a safety-stock policy q = max(0, ŷ + k·σ₂₈) with k chosen on validation is reported separately.
-* The decision for day *t* is made at the end of day *t − 14*; nothing after that day is used (proved by a unit test).
+* The decision for day *t* is made at the end of day *t − 14*; features use nothing after that day (checked by unit tests).
 * Test set = the **latest 10%** of days (n_test = round(0.10 × 1941) = 194 days), used only for the final scoring with frozen choices.
 * Models: Decision Tree, Random Forest, AdaBoost, Gradient Boosting, XGBoost, LightGBM (the boosting set specified by the TA),
   PCA + Ridge and PCA + LightGBM (with Ridge / LightGBM as the no-PCA comparison), and two simple baselines.
@@ -315,11 +315,8 @@ Optional extras:
 | `reports/final_report.md` / `.pdf` | final report with all results, figures and app screenshots |
 | `REQUIREMENTS_CHECKLIST.md` | every requirement → implementation → evidence → status |
 | `IMPLEMENTATION_PLAN.md` | pipeline design and protocol (written before coding) |
-| `PROJECT_WALKTHROUGH.md` | explanation for all team members + likely viva questions |
-| `VIVA_GUIDE.md` / `.pdf` | simple viva preparation: story, models, metrics, results, 74 questions with answers, cheat-sheet |
-| `reports/presentation_outline.md` | slide outline and live demo sequence |
+| `PROJECT_WALKTHROUGH.md` | end-to-end explanation of the design and results |
 | `docs/evidence/COURSE_CLARIFICATIONS.md` | the course staff's clarifications (NSC, boosting set, metrics, cutoff) |
-| `Retail_Stock_Planning_Problem_statement.pdf`, `Evaluation and Marking Scheme.pdf` | the course documents |
 
 ---
 
@@ -441,9 +438,9 @@ scripts/            check_setup.py · get_artifacts.py · run_stages.py · run_c
                     bundle_artifacts.py (maintainers)
 tests/              30 tests (leakage, lags, split, metrics, coverage, model I/O, app)
 results/full/       metrics, tables, frozen_spec.json, run_metadata.json (small; in git)   results/full_v1/: v1 summary
-reports/            final_report.md/.pdf · figures/ · tables/ · screenshots/ · presentation_outline.md
+reports/            final_report.md/.pdf · figures/ · tables/ · screenshots/
 docs/evidence/      course staff clarifications
-not in git:         Dataset/ (Kaggle) · artifacts/ (Google Drive) · downloads/ · dist/ · logs/ · .venv/
+not in git:         Dataset/ (Kaggle) · artifacts/ (Google Drive) · downloads/ · dist/ · logs/ · .venv/ · local_only/
 ```
 
 ---

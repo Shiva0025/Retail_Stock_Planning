@@ -272,7 +272,7 @@ elif page == "Model comparison":
         with st.expander("Full tuning log"):
             table(cfg.results / "validation" / "tuning_log.csv")
     with t2:
-        st.caption("Evaluated once after freezing. NSC uses the official course definition (c_u = 2, c_o = 1).")
+        st.caption("Scored with the frozen v2 choices (the test window was scored in three runs in total; report §10). NSC uses the official course definition (c_u = 2, c_o = 1).")
         st.dataframe(test_metrics, hide_index=True, use_container_width=True)
         fig("benchmark_test_wape.png")
         fig("val_vs_test_wape.png")

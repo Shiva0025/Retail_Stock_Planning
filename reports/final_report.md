@@ -171,11 +171,13 @@ remain usable as *lag inputs*.
 **Fixed model, rolling origin.** One model per window, fitted once. For each later target day *t*, its lag features are
 refreshed with actual sales up to *t − 14*, including test-window sales once they are ≥ 14 days old. This is information a
 retailer genuinely has. Test outcomes are never used to fit, tune, select features or choose policies. The `final` stage refuses
-to run without a frozen specification and refuses to run a second time.
+to run without a frozen specification and refuses to overwrite existing test results. Within a run the test window is scored once;
+across the project it was scored in three runs (§10).
 
-**Leakage tests** (`tests/test_features_leakage.py`): changing every sale and price after the origin leaves both
-the features and a fitted model's prediction bit-identical. Changing the origin day itself does change them,
-so the test is sensitive. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
+**Leakage tests** (`tests/test_features_leakage.py`): on test data built from the real calendar, changing every sale and price
+after the origin leaves both the features and a fitted model's prediction bit-identical for the tested target days. Changing the
+origin day itself does change them, so the test is sensitive. This is evidence for the feature builder, which is where future values
+could enter; it is not a formal proof for every code path. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
 training cutoffs, split boundaries and full eligible coverage (30 tests in the suite, all passing).
 
 # 5. Feature engineering
@@ -231,7 +233,7 @@ ending at t−14.
 The selection rule (lowest validation WAPE among ML models) chose **LightGBM** (71.82%).
 Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
 
-## 6.2 Final test results (frozen choices, evaluated once)
+## 6.2 Final test results (frozen v2 choices)
 
 | model | WAPE % | mae | rmse | bias % | NSC q=ŷ | NSC q=ŷ+kσ | k | fill % q=ŷ | fill % policy |
 |---|---|---|---|---|---|---|---|---|---|
@@ -248,9 +250,9 @@ Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost
 | Seasonal naive y[t-14] | 91.830 | 1.216 | 2.899 | -1.130 | 1.383 | 1.378 | 0.200 | 53.520 | 59.740 |
 
 
-![Final test WAPE (frozen configurations, single evaluation).](figures/benchmark_test_wape.png)
+![Final test WAPE (frozen v2 configurations).](figures/benchmark_test_wape.png)
 
-*Final test WAPE (frozen configurations, single evaluation).*
+*Final test WAPE (frozen v2 configurations).*
 
 
 ![Validation vs test WAPE: the ranking chosen on validation holds on test.](figures/val_vs_test_wape.png)
@@ -320,11 +322,14 @@ same hyperparameters) is the controlled comparison.
 
 
 **Interpretation.** PC1 alone explains 54.94% of the numeric variance. It is
-essentially the overall sales level, because lags and rolling means are highly correlated. 7 components reach 80%. Yet
+essentially the overall sales level, because lags and rolling means are highly correlated. 7 is the smallest number of
+components that explains at least 80% (79.96% with 6, 83.06% with 7). Yet
 **accuracy falls steadily as components are dropped** (PCA+Ridge from 81.56% with all components to
 91.52% with 3). The
 low-variance directions still carry predictive signal (e.g. zero-share, recency, price changes). With all components, PCA is a pure
-rotation, and Ridge's predictions are unchanged (Ridge's L2 penalty is rotation-invariant), as the identical WAPEs confirm. For LightGBM, PCA
+rotation. Ridge's L2 penalty is rotation-invariant, so in exact arithmetic PCA+Ridge and Ridge give the same predictions. We checked
+the predictions directly, not only the WAPEs: on the validation rows they correlate at 0.99999, with a mean absolute difference of
+0.0050 units (largest 0.26). We attribute the small remaining differences to 32-bit floating-point arithmetic. For LightGBM, PCA
 hurts slightly (test 71.31% vs 71.03%): trees split on one axis at
 a time, and rotated components mix features that were individually informative. **Conclusion:** dimensionality reduction does not pay
 off here. The feature set is already small (38 columns), so there is no curse of dimensionality to remove.
@@ -481,7 +486,10 @@ Built-in importance of the final tree models, summed by group (% of total; impur
 
 * **Rolling statistics are the most important group for every model** (median Δ +1.89 pp when removed;
   +7.56 pp for Ridge). Smoothed recent levels are the best predictor of intermittent demand.
-* **Calendar** is second (median +0.12 pp): weekday seasonality is strong (EDA).
+* **Calendar** features cost little when removed (median +0.12 pp), even though EDA shows a strong weekday
+  pattern. The pattern is still available without them: every lag (14, 21, 28, 35, 42, 364 days) is a whole number of weeks, so it
+  falls on the same weekday as the target, and `dow_mean_4` (rolling group) is a same-weekday average. Removing the calendar group
+  therefore removes the weekday *columns*, not the weekday *information*.
 * **Raw lags add little once rolling statistics exist** (median +0.20 pp). The two groups are redundant, not unimportant.
 * **Intermittency** features are essential for the linear models (+6.00 pp for Ridge) but
   not for trees, which can build such non-linear summaries themselves (for LightGBM and XGBoost, removing them even lowered WAPE in this single run:

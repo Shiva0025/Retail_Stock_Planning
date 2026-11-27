@@ -36,7 +36,7 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
 | Analysis C — efficiency | 2 | tuning vs final fit time, inference time (5 repeats, median), size, complexity, training-size scaling 25k → 3M rows with fresh-process peak memory (skipped fits recorded), hardware/threads | Report §8C; `results/full/analysis/efficiency/` | ✅ |
 | Analysis E — error analysis | 2 | over/under split, demand-level (dev-defined), day class (zero/spike), store/category/dept/dow/events/history, daily WAPE, residual correlation, hardest series; validation + descriptive test | Report §8E; `results/full/analysis/errors/` | ✅ |
 | Functional UI integrated with the pipeline | 2 | Streamlit, 7 pages; reads saved artifacts, never trains; live inference with frozen models; backtest vs future labels; origin/cutoff/model/policy shown; export; graceful errors | `app/streamlit_app.py`; `reports/screenshots/`; `test_streamlit_app_all_pages`; `test_forecaster_matches_saved_backtest` | ✅ |
-| Viva | 5 | (team) walkthrough + viva Q&A + presentation outline | `PROJECT_WALKTHROUGH.md`; `reports/presentation_outline.md` | — team |
+| Viva | 5 | team (explanation of design and results) | `PROJECT_WALKTHROUGH.md`; `reports/final_report.pdf` | — team |
 
 ## C. Our implementation choices (not official requirements)
 
@@ -69,7 +69,7 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
 
 * The first full tuning attempt was OOM-killed, together with desktop applications, because two heavy jobs ran at the same time.
   After that, stages ran sequentially under a 5 GB cap. Tuning resumed from saved per-configuration results.
-* The `final` stage's **single test evaluation completed and was saved**. The process was then stopped by the 5 GB cap while building the
+* In v1, the `final` stage's test evaluation completed and was saved. The process was then stopped by the 5 GB cap while building the
   future forecasts. The test evaluation was **not** re-run. Future forecasts were produced by a separate `future` stage.
 * A bug introduced by the later memory fix (a variable used after deletion, at the end of `final`) was found during the smoke
   re-verification and fixed. The full-run test results were produced before that edit and are unaffected.
@@ -77,8 +77,8 @@ All results come from the **full run** (`configs/full.yaml`, all 30,490 series),
   (archived locally), and added an amendment note to the frozen specification of that run. Analyses and reports were regenerated
   from saved outputs without refitting. That intermediate run was then superseded by the full retrain below.
 * **Full retrain from scratch (2026-11-19, final model set):** all 12 stages re-run with unchanged settings; every validation and
-  test metric was identical to the earlier run and all stages stayed under the 5 GB cap. Earlier outputs are archived locally
-  (`archive/`, not in git). The test window was scored again only as this exact reproduction; no choice changed.
+  test metric was identical to the earlier run and all stages stayed under the 5 GB cap. Earlier outputs are kept locally,
+  not in git. The test window was scored again only as this exact reproduction; no choice changed.
 * **v2 (official, 2026-11-27).** Wider grids for every model were declared in `configs/full.yaml` *before* running (each grid contains
   the v1 choice; v1 grids kept in `configs/full_v1.yaml`). Motivation: v1's AdaBoost grid fixed learning rate 0.5 and linear loss and AdaBoost
   failed (validation 123.83%, test 131.11%). All validation stages (tune, ablation, scaling, freeze) ran first; the test window was then scored

@@ -189,5 +189,5 @@ all eligible validation and test rows are scored.
 ## 9. Deliverables
 
 `README.md`, `REQUIREMENTS_CHECKLIST.md`, `PROJECT_WALKTHROUGH.md`,
-`reports/final_report.md` + `.pdf`, `reports/presentation_outline.md`, the
+`reports/final_report.md` + `.pdf`, the
 `src/rsp` package, `configs/`, `tests/`, `app/streamlit_app.py`.
