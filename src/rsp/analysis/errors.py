@@ -43,11 +43,13 @@ def _frame(cfg: Config, window: str):
         s, t, y = ids["series_idx"].to_numpy(), ids["t"].to_numpy(), ids["y"].to_numpy()
     else:
         pdir = cfg.preds_out / "test"
-        base = pd.read_parquet(pdir / f"{M.BASELINES[0]}.parquet", columns=["series_id", "target_date", "y"])
+        base = pd.read_parquet(pdir / f"{M.BASELINES[0]}.parquet", columns=["series_id", "target_date", "y", "evaluated"])
+        keep = base["evaluated"].to_numpy() if "evaluated" in base else np.ones(len(base), bool)
+        base = base[keep].reset_index(drop=True)
         s = data.meta.set_index("id").loc[base["series_id"].astype(str), "series_idx"].to_numpy()
         t = ((pd.to_datetime(base["target_date"]) - data.date(0)).dt.days).to_numpy()
         y = base["y"].to_numpy()
-        preds = {m: pd.read_parquet(pdir / f"{m}.parquet", columns=["y_hat"])["y_hat"].to_numpy()
+        preds = {m: pd.read_parquet(pdir / f"{m}.parquet", columns=["y_hat"])["y_hat"].to_numpy()[keep]
                  for m in M.BASELINES + M.ML_MODELS if (pdir / f"{m}.parquet").exists()}
     cutoff = data.split[window]["fit_target_cutoff_idx"]
     mean, std = _series_dev_stats(Y, cutoff)

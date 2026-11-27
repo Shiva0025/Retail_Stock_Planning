@@ -16,6 +16,7 @@ item-store-date data from these CSVs ourselves (see `IMPLEMENTATION_PLAN.md §1`
 | `REQUIREMENTS_CHECKLIST.md` | every requirement → implementation → evidence → status |
 | `IMPLEMENTATION_PLAN.md` | pipeline design, protocol, diagram (written before coding) |
 | `PROJECT_WALKTHROUGH.md` | explanation for all team members + likely viva questions |
+| `VIVA_GUIDE.md` / `.pdf` | simple, complete viva preparation: story, models, metrics, results, 74 likely questions with answers, cheat-sheet |
 | `reports/final_report.md` / `.pdf` | final report with actual results and UI screenshots |
 | `reports/presentation_outline.md` | slide outline and live demo sequence |
 
@@ -24,24 +25,30 @@ item-store-date data from these CSVs ourselves (see `IMPLEMENTATION_PLAN.md §1`
 Metrics: **WAPE** = Σ|y − ŷ| / Σy (primary). **NSC** = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy with c_u = 2, c_o = 1
 (official decision metric). Lower is better for both.
 
-| Model | Validation WAPE | **Test WAPE** | NSC (q = ŷ) | NSC (q = ŷ + kσ) |
-|---|---|---|---|---|
-| **LightGBM** (selected on validation) | 73.32% | **73.04%** | 1.141 | **1.124** |
-| PCA + LightGBM | 74.18% | 73.19% | 1.163 | 1.132 |
-| XGBoost | 74.72% | 73.91% | 1.158 | 1.135 |
-| Random Forest | 77.16% | 76.91% | 1.159 | 1.147 |
-| Gradient Boosting | 78.17% | 77.42% | 1.177 | 1.160 |
-| Moving average (baseline) | 78.40% | 77.53% | 1.172 | 1.166 |
-| Decision Tree | 78.94% | 78.19% | 1.185 | 1.169 |
-| Ridge / PCA + Ridge | 81.56% / 81.54% | 80.04% / 80.05% | 1.229 | 1.221 |
-| Seasonal naive (baseline) | 91.32% | 91.83% | 1.383 | 1.378 |
-| AdaBoost | 123.83% | 131.11% | 1.490 | 1.490 |
+| Model | Validation WAPE | **Test WAPE** | NSC (q = ŷ) | NSC (q = ŷ + kσ) | Test bias |
+|---|---|---|---|---|---|
+| **LightGBM** (selected on validation) | 71.82% | **71.03%** | 1.180 | **1.130** | −22.9% |
+| PCA + LightGBM | 71.86% | 71.31% | 1.211 | 1.139 | −28.3% |
+| XGBoost | 74.20% | 72.45% | 1.221 | 1.155 | −26.8% |
+| Random Forest | 77.13% | 76.82% | **1.159** | 1.146 | −1.3% |
+| AdaBoost | 77.52% | 76.98% | 1.170 | 1.155 | −3.1% |
+| Gradient Boosting | 77.67% | 77.16% | 1.171 | 1.155 | −2.8% |
+| Moving average (baseline) | 78.40% | 77.53% | 1.172 | 1.166 | −1.8% |
+| Decision Tree | 78.94% | 78.19% | 1.185 | 1.169 | −2.4% |
+| Ridge / PCA + Ridge | 81.56% / 81.54% | 80.04% / 80.05% | 1.229 | 1.221 | −5.7% |
+| Seasonal naive (baseline) | 91.32% | 91.83% | 1.383 | 1.378 | −1.1% |
+
+LightGBM is best on WAPE (primary) and on NSC with the safety-stock policy (decision metric). It under-forecasts total demand,
+so with q = ŷ Random Forest has the lowest NSC, and on WRMSSE (supporting) the nearly unbiased sklearn trees rank best (report §6.2, §6.4).
 
 Source: `results/full/validation/validation_summary.csv`, `results/full/final/test_metrics.csv`; full discussion in
 `reports/final_report.pdf`. Supporting metric (allowed by the TA): WRMSSE (report §6.4).
 
-**Reproducibility check.** On 2026-11-19 the whole pipeline (all 12 stages) was re-run from scratch with unchanged settings.
-Every validation and test metric was **identical** to the earlier run, to at least five decimals.
+**Run history (disclosed in report §10).** v1 (2026-11-19) → an exact from-scratch reproduction of v1 (identical metrics) →
+**v2 (official, 2026-11-27)**: wider hyperparameter grids for every model, declared in `configs/full.yaml` before running (v1 grids:
+`configs/full_v1.yaml`). v2 fixed AdaBoost (v1 test WAPE 131.11% because its grid fixed learning rate 0.5 and linear loss) and lowered
+LightGBM's test WAPE from 73.04% to 71.03%, at the cost of more under-forecasting (NSC with policy 1.124 → 1.130). Selection always uses
+validation WAPE only; v1 outputs are kept locally, not in the repository.
 
 **Kaggle check (outside the project).** As an informal side check, the same features and LightGBM settings were also submitted
 once to the Kaggle *M5 Forecasting – Accuracy* competition (late submission; Kaggle's own protocol and WRMSSE metric). Scores:
@@ -63,7 +70,7 @@ validate data → calendar & split (D=1941, n_test=194) → EDA (dev only) → c
 | Training for validation models | targets 2011-01-29 → 2015-04-17 (sampled 300k rows from the last 730 days) | fit |
 | Validation | 2015-05-01 → 2015-11-10 (194 days) | tuning, policy k, analyses |
 | Final refit | targets ≤ 2015-10-28 (= test start − 14) | frozen final models |
-| **Test** | **2015-11-11 → 2016-05-22, n_test = round(0.10 × 1941) = 194** | used once |
+| **Test** | **2015-11-11 → 2016-05-22, n_test = round(0.10 × 1941) = 194** | final scoring only, with frozen choices |
 | Future | 2016-05-23 → 2016-06-05 | genuine forecasts (no actuals) |
 
 ## Setup
@@ -159,7 +166,7 @@ src/rsp/            data.py (validation, split) · features.py (leakage-safe, or
 src/rsp/analysis/   ablation.py (A) · efficiency.py (C) · errors.py (E) · wrmsse_eval.py
 app/                streamlit_app.py (7 pages)
 configs/            full.yaml · smoke.yaml
-scripts/            run_capped.sh · build_report.py · ui_screenshots.py · apply_ta_update.py
+scripts/            run_capped.sh · build_report.py · ui_screenshots.py
 tests/              30 tests (leakage, lags, split, metrics, coverage, model I/O, UI)
 results/full/       metrics, tables, frozen_spec.json, run_metadata.json (small; committed)
 reports/            final_report.md/.pdf · figures/ · tables/ · screenshots/ · presentation_outline.md
@@ -171,7 +178,7 @@ not in git:         Dataset/ (M5 CSVs) · artifacts/ (models, predictions, ~3 GB
 1. **NSC** uses the official course definition: NSC = (c_u·Σmax(y−q,0) + c_o·Σmax(q−y,0)) / Σy with c_u = 2, c_o = 1.
    We also report a sensitivity table over other cost ratios, as a check only.
 2. **Boosting set** as specified by the TA: AdaBoost, Gradient Boosting, XGBoost, LightGBM. HistGradientBoosting and CatBoost were run
-   in an earlier version and removed on that instruction (`scripts/apply_ta_update.py`; outputs archived). The selected model is unchanged.
+   in an earlier version and removed on that instruction. All reported results come from a clean re-run with only the TA's set; the selected model is unchanged.
 3. **Refit vs. cutoff.** The statement allows refitting on all development data but also forbids information after t−14. We use the
    conservative reading: final models are fitted on development targets ≤ T−14. Lag inputs are refreshed with actual sales as they become ≥ 14 days old.
 4. Models are trained on a seeded 300k-row sample (sklearn DT/RF/AdaBoost/GBR cannot fit ~40M rows on this machine). Evaluation is never subsampled.

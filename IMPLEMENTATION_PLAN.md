@@ -147,6 +147,8 @@ carried by the series' own lag/rolling features). No target encoding is used.
 
 > **Update (after implementation):** the TA specified the boosting set as AdaBoost, Gradient Boosting, XGBoost and LightGBM;
 > HistGradientBoosting and CatBoost (in the original plan below) were removed. The official NSC definition equals §6's formula.
+> **Update (v2, 2026-11-27):** the "small pre-declared grids" below were widened for every model before a second full run
+> (`configs/full.yaml`; v1 grids in `configs/full_v1.yaml`), mainly to tune AdaBoost's loss and learning rate. See report §10.
 
 | Family | Implementation |
 |---|---|

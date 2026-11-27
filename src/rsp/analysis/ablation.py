@@ -33,11 +33,13 @@ def feature_sets() -> dict[str, list[str]]:
 
 
 def analysis_subsets(cfg: Config, tr, va, n_rows: int, n_series: int):
-    """Seeded subsets shared by ablation and efficiency scaling (chosen without outcomes)."""
-    rng = np.random.default_rng(cfg.seed + 1)
-    tr_idx = rng.permutation(len(tr.y))
+    """Seeded subsets shared by ablation and the efficiency scaling study (chosen without outcomes).
+
+    Independent generators: the evaluation series depend only on (seed, the validation series), so
+    every analysis scores exactly the same rows regardless of training-set size."""
+    tr_idx = np.random.default_rng(cfg.seed + 2).permutation(len(tr.y)) if tr is not None else None
     ser = np.unique(va.series_idx)
-    pick = rng.choice(ser, size=min(n_series, len(ser)), replace=False)
+    pick = np.random.default_rng(cfg.seed + 1).choice(ser, size=min(n_series, len(ser)), replace=False)
     ev_mask = np.isin(va.series_idx, pick)
     return tr_idx, ev_mask
 

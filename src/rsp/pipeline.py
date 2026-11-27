@@ -309,6 +309,13 @@ def final(cfg: Config, force: bool = False):
     spec = load_json(spec_p)
     ctx = Ctx(cfg)
     data = ctx.data
+    # Task §2 asks for y_hat and q for EVERY series; the hold-out rule (§4.4) evaluates only series with a
+    # development observation. Excluded series (launched inside the test window) are therefore predicted
+    # too, flagged evaluated=False, and never enter any metric.
+    excl = ~data.eligible_series("test")
+    ex = ctx.fb.build(days=window_days(data, "test"), rows_mask=excl) if excl.any() else None
+    ctx.release_builder()
+    ex_X = None if ex is None or ex.empty else np.ascontiguousarray(ex[ALL_FEATURES].to_numpy(np.float32))
     tr = ctx.features("train_final")
     te = ctx.features("test")                      # targets are read here for the first time
     ctx.release_builder()
@@ -324,6 +331,10 @@ def final(cfg: Config, force: bool = False):
     n_test = data.split["test"]["n_days"]
     np.save(wdir / "_y.npy", _to_wide(data.S, n_test, te.series_idx, te.t - t0_idx, te.y))
     id_frame = _id_frame(data, te.series_idx, te.t, cfg.horizon)
+    if ex_X is not None:
+        ex_ids = _id_frame(data, ex["series_idx"].to_numpy(), ex["t"].to_numpy(), cfg.horizon)
+        ex_sigma = ex["rstd_28"].to_numpy()
+        ex_y = np.asarray(data.Y[ex["series_idx"].to_numpy(), ex["t"].to_numpy()], np.float32)
     rows = []
     for name in M.BASELINES + M.ML_MODELS:
         if name in M.BASELINES:
@@ -358,9 +369,25 @@ def final(cfg: Config, force: bool = False):
         pred["q_baseline"] = q_base
         pred["q_policy"] = q_pol
         pred["y"] = te.y
+        pred["evaluated"] = True
+        W_y = _to_wide(data.S, n_test, te.series_idx, te.t - t0_idx, yhat)
+        W_q = _to_wide(data.S, n_test, te.series_idx, te.t - t0_idx, q_pol)
+        if ex_X is not None:
+            ex_yhat = M.baseline_predict(name, ex_X, ALL_FEATURES) if model is None else M.predict(model, ex_X)
+            ex_q = q_safety(ex_yhat, ex_sigma, k)
+            exf = ex_ids.copy()
+            exf["model"] = name
+            exf["y_hat"] = ex_yhat
+            exf["q_baseline"] = q_baseline(ex_yhat)
+            exf["q_policy"] = ex_q
+            exf["y"] = ex_y
+            exf["evaluated"] = False
+            pred = pd.concat([pred, exf], ignore_index=True)
+            W_y[ex["series_idx"].to_numpy(), ex["t"].to_numpy() - t0_idx] = ex_yhat
+            W_q[ex["series_idx"].to_numpy(), ex["t"].to_numpy() - t0_idx] = ex_q
         pred.to_parquet(pdir / f"{name}.parquet", index=False)
-        np.save(wdir / f"{name}_yhat.npy", _to_wide(data.S, n_test, te.series_idx, te.t - t0_idx, yhat))
-        np.save(wdir / f"{name}_qpolicy.npy", _to_wide(data.S, n_test, te.series_idx, te.t - t0_idx, q_pol))
+        np.save(wdir / f"{name}_yhat.npy", W_y)
+        np.save(wdir / f"{name}_qpolicy.npy", W_q)
         del model
         gc.collect()
     met = pd.DataFrame(rows).sort_values("wape")
@@ -368,11 +395,13 @@ def final(cfg: Config, force: bool = False):
     save_json({"n_eval_rows": len(te.y), "n_eval_series": int(len(np.unique(te.series_idx))),
                "excluded_series": data.split["test_excluded_series"], "excluded_series_list": data.split["excluded_test_series"], "fallback": fallback_flags(
                    pd.DataFrame({"hist_len": te.cols(["hist_len"])[:, 0]})),
-               "expected_eligible_rows": data.split["test_eligible_rows"]}, out / "coverage.json")
+               "expected_eligible_rows": data.split["test_eligible_rows"],
+               "excluded_series_rows_predicted_not_evaluated": 0 if ex_X is None else int(len(ex_X))},
+              out / "coverage.json")
     assert len(te.y) == data.split["test_eligible_rows"], "test coverage mismatch"
     n_rows = len(te.y)
     update_run_status(cfg, "final_test_evaluation", "ok", n_rows=n_rows)
-    del tr, te, id_frame, sigma
+    del tr, te, id_frame, sigma, ex, ex_X
     gc.collect()                                   # free ~1.5 GB before rebuilding the feature builder
     future_forecasts(cfg, ctx, spec, mdir)
     update_run_status(cfg, "final", "ok", n_rows=n_rows)

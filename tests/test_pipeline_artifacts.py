@@ -47,12 +47,17 @@ def test_complete_eligible_test_coverage(smoke_cfg):
     excluded = set(data.meta.loc[~elig, "id"])
     keys = None
     for m in M.BASELINES + M.ML_MODELS:
-        p = pd.read_parquet(smoke_cfg.preds_out / "test" / f"{m}.parquet")
+        allp = pd.read_parquet(smoke_cfg.preds_out / "test" / f"{m}.parquet")
+        # every listed test row of EVERY series gets a forecast (task §2) ...
+        assert len(allp) == int((~np.isnan(data.Y[:, T:])).sum())
+        assert (allp.loc[~allp["evaluated"], "series_id"].astype(str).isin(excluded)).all()
+        # ... but only eligible rows are evaluated (hold-out rule §4.4)
+        p = allp[allp["evaluated"]].reset_index(drop=True)
         assert len(p) == expected == data.split["test_eligible_rows"]
         assert not p["y_hat"].isna().any() and (p["y_hat"] >= 0).all()
         assert np.array_equal(p["q_baseline"].to_numpy(), p["y_hat"].to_numpy())      # q = y_hat exactly
         assert ((p["target_date"] - p["forecast_origin"]).dt.days == 14).all()
-        assert not (set(p["series_id"].astype(str)) & excluded)
+        assert not (set(p["series_id"].astype(str)) & excluded)    # excluded series never evaluated
         k = p[["series_id", "target_date"]].astype(str).agg("|".join, axis=1)
         assert k.is_unique
         keys = k if keys is None else keys
@@ -76,6 +81,7 @@ def test_forecaster_matches_saved_backtest(smoke_cfg):
     spec = load_json(smoke_cfg.results / "frozen_spec.json")
     model = spec["preferred_model"]
     p = pd.read_parquet(smoke_cfg.preds_out / "test" / f"{model}.parquet")
+    p = p[p["evaluated"]]
     for _, r in p.sample(5, random_state=0).iterrows():
         res = fc.forecast(str(r["series_id"]), r["target_date"], model)
         assert np.isclose(res.y_hat, r["y_hat"], rtol=1e-5, atol=1e-5)

@@ -5,7 +5,7 @@
     "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
     "logical_cpus": 12,
     "physical_cpus": 8,
-    "ram_gb": 14.8,
+    "ram_gb": 14.6,
     "gpu_used": false,
     "sklearn": "1.9.1",
     "numpy": "2.5.5",

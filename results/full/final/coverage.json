@@ -155,5 +155,6 @@
     "history_lt_28_days": 787,
     "history_lt_364_days(lag_364 imputed)": 136318
   },
-  "expected_eligible_rows": 5909434
+  "expected_eligible_rows": 5909434,
+  "excluded_series_rows_predicted_not_evaluated": 3845
 }

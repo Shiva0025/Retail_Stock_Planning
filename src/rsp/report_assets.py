@@ -56,7 +56,7 @@ def pipeline_diagram(path):
                                                                                    connectionstyle="arc3,rad=0.08"))
     ax.set_xlim(-0.1, 12)
     ax.set_ylim(-0.1, 2.7)
-    ax.set_title("Pipeline: blue = development data only; orange = after freezing (test used once)")
+    ax.set_title("Pipeline: blue = development data only; orange = after freezing (test scored only with frozen choices)")
     save(fig, path)
 
 

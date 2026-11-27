@@ -189,14 +189,18 @@ See §11 at the end of this file (generated from the result files by `scripts/bu
 11. **What is WRMSSE and why does it rank models differently from WAPE?** WRMSSE is the official M5 metric. It scales each series'
     RMSE by its naive one-step error and averages over 12 aggregation levels (total, state, store, …, item×store), weighted by dollar sales.
     It therefore rewards forecasts that *add up* correctly. Our Tweedie LightGBM was selected on item-level WAPE. It under-forecasts total sales
-    (about −16% on validation), so it is best on WAPE but not on WRMSSE, where Random Forest is best on test. We did not
-    switch models after seeing that, because the selection rule was fixed before testing.
+    (−28.6% on validation, −22.9% on test), so it is best on WAPE but poor on WRMSSE (test 1.416, worse than the naive baselines), where
+    Gradient Boosting (0.816) and Random Forest (0.833) are best. We did not switch models after seeing that, because the selection rule was
+    fixed before testing.
 12. **How do you know your WRMSSE code is right?** Two unit tests check it (a perfect forecast scores 0; a hand-computed example scores 1).
     As an outside check, it also reproduced the score Kaggle gave our one M5 competition submission (see README).
 13. **Which open questions did the course staff resolve?** NSC: the official formula equals what we implemented (c_u = 2, c_o = 1, ÷ Σy). Boosting: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. The TA also allowed additional metrics of our choice, so we added WRMSSE.
-14. **If you run it again, do you get the same numbers?** Yes. We re-ran all 12 stages from scratch and every validation and test metric
-    (e.g. LightGBM test WAPE 73.04%, NSC 1.124) was identical, because the seed (42), data, grids and features are fixed. The Kaggle file
-    was identical as well.
+14. **If you run it again, do you get the same numbers?** Yes. We re-ran all 12 stages of v1 from scratch and every validation and test metric
+    (e.g. v1 LightGBM test WAPE 73.04%, NSC 1.124) was identical, because the seed (42), data, grids and features are fixed.
+15. **Why are there two versions (v1, v2)?** v1's AdaBoost grid fixed learning rate 0.5 and linear loss, and AdaBoost failed (131% test WAPE,
+    already 124% on validation). For v2 we declared wider grids for every model before running (`configs/full.yaml`; v1: `configs/full_v1.yaml`),
+    then tuned, froze and scored as before. v2 is official: LightGBM test WAPE 71.03%, NSC with policy 1.130, AdaBoost 76.98%. The test window
+    has therefore been scored three times (v1, its reproduction, v2); no choice was made on test results. Full comparison: report §10.
 
 ## 11. Results (generated from result files — do not edit by hand)
 
@@ -204,23 +208,25 @@ Full run, test window 2015-11-11 → 2016-05-22 (5,909,434 rows, 30,461 series; 
 
 | model | validation WAPE | test WAPE | test bias | NSC q=ŷ | NSC policy | k |
 |---|---|---|---|---|---|---|
-| LightGBM | 73.32% | 73.04% | -9.01% | 1.1407 | 1.1238 | 0.3 |
-| PCA + LightGBM | 74.18% | 73.19% | -13.08% | 1.1633 | 1.1323 | 0.3 |
-| XGBoost | 74.72% | 73.91% | -9.81% | 1.1577 | 1.1346 | 0.3 |
-| Random Forest | 77.16% | 76.91% | -1.10% | 1.1592 | 1.1466 | 0.2 |
-| Gradient Boosting | 78.17% | 77.42% | -3.15% | 1.1771 | 1.1598 | 0.2 |
+| LightGBM | 71.82% | 71.03% | -22.94% | 1.1801 | 1.1299 | 0.4 |
+| PCA + LightGBM | 71.86% | 71.31% | -28.33% | 1.2113 | 1.1386 | 0.4 |
+| XGBoost | 74.20% | 72.45% | -26.81% | 1.2207 | 1.1545 | 0.5 |
+| Random Forest | 77.13% | 76.82% | -1.29% | 1.1587 | 1.1463 | 0.2 |
+| AdaBoost | 77.52% | 76.98% | -3.13% | 1.1704 | 1.1548 | 0.2 |
+| Gradient Boosting | 77.67% | 77.16% | -2.78% | 1.1713 | 1.1546 | 0.2 |
 | Moving average (28d to t-14) | 78.40% | 77.53% | -1.81% | 1.1720 | 1.1657 | 0.1 |
 | Decision Tree | 78.94% | 78.19% | -2.42% | 1.1850 | 1.1694 | 0.2 |
 | Ridge (no PCA) | 81.56% | 80.04% | -5.73% | 1.2293 | 1.2206 | 0.2 |
 | PCA + Ridge | 81.54% | 80.05% | -5.73% | 1.2294 | 1.2207 | 0.2 |
 | Seasonal naive y[t-14] | 91.32% | 91.83% | -1.13% | 1.3831 | 1.3782 | 0.2 |
-| AdaBoost | 123.83% | 131.11% | 95.27% | 1.4903 | 1.4903 | 0.0 |
 
-* **Selected on validation:** LightGBM. On test it beats the best baseline (Moving average (28d to t-14), 77.53%) by 4.5 pp.
+* **Selected on validation:** LightGBM. On test it beats the best baseline (Moving average (28d to t-14), 77.53%) by 6.5 pp.
 * **PCA:** PC1 explains 54.94%; fewer components → worse WAPE; PCA+Ridge with all components = Ridge (rotation); PCA hurts LightGBM slightly.
 * **Ablation:** rolling statistics matter most for every model; calendar second; lags redundant given rolling.
-* **Efficiency:** LightGBM fits in 9.7 s; sklearn Gradient Boosting 287 s for worse accuracy; AdaBoost is both slow and inaccurate.
+* **Efficiency:** LightGBM fits in 50.5 s; sklearn Gradient Boosting 681 s and AdaBoost 600 s (single-threaded) for worse accuracy; more training data (up to 3,000,000 rows) did not help any model.
 * **Errors:** relative error falls with demand level; spikes are ~all under-predicted; residuals of the ML models are highly correlated (they fail on the same rows).
+* **Bias trade-off:** LightGBM under-forecasts totals (bias -22.94%); with q = ŷ, Random Forest has the lowest NSC; with the safety-stock policy, LightGBM is lowest. WRMSSE favours the unbiased sklearn trees.
 * NSC uses the official course definition (c_u = 2, c_o = 1, divided by Σy).
+* Run history: v1 → exact reproduction → v2 (wider pre-declared grids; official). See report §10.
 
 Full tables, figures and interpretation: `reports/final_report.md` / `.pdf`.

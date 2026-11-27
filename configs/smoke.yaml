@@ -29,8 +29,8 @@ models:
     fixed: {n_estimators: 20, max_features: 0.5}
     grid: {max_depth: [8], min_samples_leaf: [20]}
   adaboost:
-    fixed: {n_estimators: 10, learning_rate: 0.5, loss: linear}
-    grid: {base_max_depth: [4], base_min_samples_leaf: [50]}
+    fixed: {n_estimators: 10, base_min_samples_leaf: 50}
+    grid: {base_max_depth: [4], loss: [linear, square], learning_rate: [0.5]}
   gradient_boosting:
     fixed: {n_estimators: 20, subsample: 0.8, min_samples_leaf: 50}
     grid: {max_depth: [3], learning_rate: [0.1]}
@@ -52,6 +52,8 @@ ablation:
   eval_series: 150
 
 efficiency:
-  train_sizes: [2000]
+  train_sizes: [2000, 8000, 20000]
+  pool_rows: 20000
+  memory_budget_mb: 3500
   inference_rows: 5000
   inference_repeats: 2

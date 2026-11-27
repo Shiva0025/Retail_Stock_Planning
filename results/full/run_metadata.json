@@ -4,18 +4,18 @@
   "stages": {
     "prepare": {
       "status": "ok",
-      "time": "2026-11-19 18:41:53",
+      "time": "2026-11-26 15:24:42",
       "D": 1941,
       "n_series": 30490,
       "checks_passed": true
     },
     "eda": {
       "status": "ok",
-      "time": "2026-11-19 18:41:57"
+      "time": "2026-11-26 15:24:47"
     },
     "tune": {
       "status": "ok",
-      "time": "2026-11-19 19:22:00",
+      "time": "2026-11-26 21:02:46",
       "models": [
         "decision_tree",
         "random_forest",
@@ -30,44 +30,46 @@
     },
     "ablation": {
       "status": "ok",
-      "time": "2026-11-19 20:10:14",
+      "time": "2026-11-26 22:11:19",
       "n_runs": 90
     },
     "efficiency_scaling": {
       "status": "ok",
-      "time": "2026-11-19 20:26:17",
+      "time": "2026-11-27 02:48:00",
       "sizes": [
         25000,
         100000,
-        300000
+        300000,
+        1000000,
+        3000000
       ]
     },
     "freeze": {
       "status": "ok",
-      "time": "2026-11-19 20:27:44",
+      "time": "2026-11-27 02:49:10",
       "preferred_model": "lightgbm"
     },
     "final_test_evaluation": {
       "status": "ok",
-      "time": "2026-11-19 20:40:39",
+      "time": "2026-11-27 12:00:34",
       "n_rows": 5909434
     },
     "final": {
       "status": "ok",
-      "time": "2026-11-19 20:40:55",
+      "time": "2026-11-27 12:01:14",
       "n_rows": 5909434
     },
     "future": {
       "status": "ok",
-      "time": "2026-11-19 20:41:11"
+      "time": "2026-11-27 12:01:53"
     },
     "efficiency": {
       "status": "ok",
-      "time": "2026-11-19 20:41:48"
+      "time": "2026-11-27 12:03:33"
     },
     "errors": {
       "status": "ok",
-      "time": "2026-11-19 20:42:50",
+      "time": "2026-11-27 12:05:10",
       "windows": [
         "validation",
         "test"
@@ -75,11 +77,11 @@
     },
     "wrmsse": {
       "status": "ok",
-      "time": "2026-11-19 20:43:25"
+      "time": "2026-11-27 12:06:04"
     },
     "report": {
       "status": "ok",
-      "time": "2026-11-19 20:43:29"
+      "time": "2026-11-27 14:28:21"
     }
   },
   "hardware": {
@@ -88,7 +90,7 @@
     "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
     "logical_cpus": 12,
     "physical_cpus": 8,
-    "ram_gb": 14.8,
+    "ram_gb": 14.6,
     "gpu_used": false,
     "sklearn": "1.9.1",
     "numpy": "2.5.5",

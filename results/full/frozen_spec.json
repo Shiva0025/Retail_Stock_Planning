@@ -1,6 +1,6 @@
 {
   "frozen": true,
-  "frozen_at": "2026-11-19 20:27:44",
+  "frozen_at": "2026-11-27 02:49:10",
   "run_name": "full",
   "selection_rule": "lowest pooled validation WAPE among ML models (baselines reported for reference)",
   "preferred_model": "lightgbm",
@@ -51,22 +51,22 @@
     },
     "random_forest": {
       "n_estimators": 150,
-      "max_features": 0.5,
       "max_depth": 18,
-      "min_samples_leaf": 20
+      "min_samples_leaf": 20,
+      "max_features": 0.33
     },
     "adaboost": {
       "n_estimators": 100,
-      "learning_rate": 0.5,
-      "loss": "linear",
-      "base_max_depth": 8,
-      "base_min_samples_leaf": 50
+      "base_min_samples_leaf": 50,
+      "base_max_depth": 12,
+      "loss": "square",
+      "learning_rate": 0.1
     },
     "gradient_boosting": {
       "n_estimators": 200,
       "subsample": 0.8,
       "min_samples_leaf": 50,
-      "max_depth": 5,
+      "max_depth": 7,
       "learning_rate": 0.1
     },
     "xgboost": {
@@ -74,7 +74,7 @@
       "learning_rate": 0.05,
       "subsample": 0.8,
       "colsample_bytree": 0.8,
-      "max_depth": 8,
+      "max_depth": 12,
       "objective": "reg:tweedie"
     },
     "lightgbm": {
@@ -83,8 +83,9 @@
       "subsample": 0.8,
       "subsample_freq": 1,
       "colsample_bytree": 0.8,
-      "num_leaves": 255,
-      "objective": "tweedie"
+      "num_leaves": 1023,
+      "objective": "tweedie",
+      "min_child_samples": 20
     },
     "ridge": {
       "alpha": 1000.0
@@ -99,8 +100,9 @@
       "subsample": 0.8,
       "subsample_freq": 1,
       "colsample_bytree": 0.8,
-      "num_leaves": 255,
+      "num_leaves": 1023,
       "objective": "tweedie",
+      "min_child_samples": 20,
       "n_components": null
     }
   },
@@ -111,13 +113,13 @@
       "baseline_moving_avg_28": 0.1,
       "decision_tree": 0.2,
       "random_forest": 0.2,
-      "adaboost": 0.0,
+      "adaboost": 0.2,
       "gradient_boosting": 0.2,
-      "xgboost": 0.3,
-      "lightgbm": 0.3,
+      "xgboost": 0.5,
+      "lightgbm": 0.4,
       "ridge": 0.2,
       "pca_ridge": 0.2,
-      "pca_lightgbm": 0.3
+      "pca_lightgbm": 0.4
     },
     "cost": {
       "c_u": 2.0,
@@ -134,9 +136,9 @@
       "adaboost": {
         "0.5": 0.0,
         "1.0": 0.0,
-        "2.0": 0.0,
-        "4.0": 0.0,
-        "9.0": 0.8
+        "2.0": 0.2,
+        "4.0": 0.8,
+        "9.0": 1.5
       },
       "baseline_moving_avg_28": {
         "0.5": 0.0,
@@ -169,15 +171,15 @@
       "lightgbm": {
         "0.5": 0.0,
         "1.0": 0.0,
-        "2.0": 0.3,
-        "4.0": 0.8,
+        "2.0": 0.4,
+        "4.0": 1.0,
         "9.0": 1.5
       },
       "pca_lightgbm": {
         "0.5": 0.0,
         "1.0": 0.0,
-        "2.0": 0.3,
-        "4.0": 0.8,
+        "2.0": 0.4,
+        "4.0": 1.0,
         "9.0": 1.5
       },
       "pca_ridge": {
@@ -204,8 +206,8 @@
       "xgboost": {
         "0.5": 0.0,
         "1.0": 0.0,
-        "2.0": 0.3,
-        "4.0": 0.8,
+        "2.0": 0.5,
+        "4.0": 1.0,
         "9.0": 1.5
       }
     }
@@ -257,8 +259,13 @@
     "efficiency": {
       "train_sizes": [
         25000,
-        100000
+        100000,
+        300000,
+        1000000,
+        3000000
       ],
+      "pool_rows": 3000000,
+      "memory_budget_mb": 3500,
       "inference_rows": 200000,
       "inference_repeats": 5
     }

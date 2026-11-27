@@ -1,0 +1,59 @@
+# v1 configuration (superseded by configs/full.yaml = v2; kept for transparency). v1 outputs are in archive/ (not in git).
+run_name: full_v1
+data_dir: Dataset
+artifact_dir: artifacts/full_v1      # large binaries (gitignored)
+results_dir: results/full_v1         # metrics, tables, small JSON (versionable)
+figures_dir: reports/figures_v1       # report figures are produced from the FULL run only
+seed: 42
+horizon: 14                         # the 14-day rule (official)
+test_frac: 0.10                     # n_test = round(0.10 * D) (official)
+val_days: null                      # null -> same length as the test window (our choice)
+series_subset: null                 # null -> all series; int -> seeded random subset (smoke only)
+
+training:
+  window_days: 730                  # training targets drawn from the 2 years before the cutoff
+  n_rows: 300000                    # seeded random sample of (series, day) rows
+  # evaluation is NEVER subsampled: every eligible validation/test row is scored
+
+cost:                               # official NSC costs (problem statement §7.2), same for every team
+  c_u: 2.0                          # cost per unit of unmet demand (lost sale)
+  c_o: 1.0                          # cost per unit of excess stock
+  sensitivity_ratios: [0.5, 1.0, 2.0, 4.0, 9.0]   # c_u / c_o values for the sensitivity table
+
+policy:
+  k_grid: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5]
+
+# Pre-declared hyperparameter grids (~4 configs per model -> comparable tuning budgets).
+models:
+  decision_tree:
+    grid: {max_depth: [8, 12], min_samples_leaf: [50, 200]}
+  random_forest:
+    fixed: {n_estimators: 150, max_features: 0.5}
+    grid: {max_depth: [12, 18], min_samples_leaf: [20, 100]}
+  adaboost:
+    fixed: {n_estimators: 100, learning_rate: 0.5, loss: linear}
+    grid: {base_max_depth: [4, 8], base_min_samples_leaf: [50, 200]}
+  gradient_boosting:
+    fixed: {n_estimators: 200, subsample: 0.8, min_samples_leaf: 50}
+    grid: {max_depth: [3, 5], learning_rate: [0.05, 0.1]}
+  xgboost:
+    fixed: {n_estimators: 400, learning_rate: 0.05, subsample: 0.8, colsample_bytree: 0.8}
+    grid: {max_depth: [6, 8], objective: ["reg:squarederror", "reg:tweedie"]}
+  lightgbm:
+    fixed: {n_estimators: 400, learning_rate: 0.05, subsample: 0.8, subsample_freq: 1, colsample_bytree: 0.8}
+    grid: {num_leaves: [63, 255], objective: [regression, tweedie]}
+  ridge:
+    grid: {alpha: [0.1, 10.0, 1000.0]}
+  pca_ridge:
+    grid: {n_components: [3, 5, 8, 12, 16, 20, null]}   # null = keep all components
+  pca_lightgbm:
+    grid: {n_components: [5, 10, 16, null]}
+
+ablation:
+  n_rows: 100000                    # smaller training sample for 9 feature sets x all models
+  eval_series: 10000                # seeded random subset of series; all their validation days scored
+
+efficiency:
+  train_sizes: [25000, 100000]      # plus the full n_rows fit
+  inference_rows: 200000
+  inference_repeats: 5

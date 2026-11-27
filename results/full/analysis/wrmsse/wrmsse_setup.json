@@ -9,5 +9,5 @@
     "days": 194,
     "start": "2015-11-11"
   },
-  "note": "WRMSSE (official M5 metric) on the PROJECT protocol, as a supporting metric next to WAPE.\n\nComputed from saved predictions only (no fitting, nothing selected on the test window).\nFor each window (validation, test):\n  * series        = the eligible series of that window (same rows as WAPE)\n  * history       = all days before the window start (scale and dollar weights use only this)\n  * forecasts     = each day's 14-day-ahead forecast; days on which an item is not listed count as 0 / 0\nThis differs from Kaggle's protocol (one origin, 28 days), so values are NOT comparable to the\nleaderboard; the leaderboard comparison is in kaggle/README.md.\n"
+  "note": "WRMSSE (official M5 metric) on the PROJECT protocol, as a supporting metric next to WAPE.\n\nComputed from saved predictions only (no fitting, nothing selected on the test window).\nFor each window (validation, test):\n  * series        = the eligible series of that window (same rows as WAPE)\n  * history       = all days before the window start (scale and dollar weights use only this)\n  * forecasts     = each day's 14-day-ahead forecast; days on which an item is not listed count as 0 / 0\nThis differs from the M5 competition protocol (one origin, 28 days ahead), so values are NOT comparable to\nthe competition leaderboard.\n"
 }

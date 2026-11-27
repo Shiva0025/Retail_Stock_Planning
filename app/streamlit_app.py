@@ -136,7 +136,7 @@ if page == "Overview":
          "role": "tuning, policy selection, analyses"},
         {"part": "Final refit", "dates": f"{sp['first_date']} → {sp['test']['fit_target_cutoff_date']}",
          "role": "training targets for the frozen final models (≤ T−14)"},
-        {"part": "Test (used once)", "dates": f"{sp['test']['start_date']} → {sp['test']['end_date']}",
+        {"part": "Test (frozen choices only)", "dates": f"{sp['test']['start_date']} → {sp['test']['end_date']}",
          "role": "historical backtest — final numbers only"},
         {"part": "Future", "dates": f"{sp['future']['start_date']} → {sp['future']['end_date']}",
          "role": "genuine forecasts (no actuals exist)"}]), hide_index=True, use_container_width=True)
@@ -185,8 +185,9 @@ elif page == "Forecast & stock explorer":
         df = pd.concat([df, pd.DataFrame({"date": fut["target_date"], "actual": np.nan,
                                           "forecast ŷ (= q baseline)": fut["y_hat"], "stock q policy": fut["q_policy"]})])
     if int(row["first_valid_idx"]) >= T0:
-        st.warning("This series has no listed day before the test window — it is EXCLUDED from evaluation "
-                   "(insufficient history); no backtest forecasts exist for it.")
+        st.warning("This series launched inside the test window, so it is EXCLUDED from evaluation (hold-out rule: "
+                   "no development observation). Forecasts are still produced for it (task: every series), but they are "
+                   "not counted in any metric.")
     import altair as alt
     long = df.melt("date", var_name="series", value_name="units").dropna()
     color = alt.Scale(domain=["actual", "forecast ŷ (= q baseline)", "stock q policy"], range=[GRAY, BLUE, ORANGE])
