@@ -1,7 +1,7 @@
 """Stock policies: turning a forecast yhat into a stocking quantity q.
 
-Baseline (official, always reported):  q_baseline = yhat           (exact equality, no rounding)
-Safety-stock policy (ours):            q_policy  = max(0, yhat + k * sigma)
+Baseline policy:             q_baseline = yhat           (exact equality, no rounding)
+Safety-stock policy:         q_policy  = max(0, yhat + k * sigma)
 
 sigma = rstd_28, the series' standard deviation over the 28 days ending at the forecast origin
 (t-14), so it is available when the decision is made. k is chosen on the VALIDATION window to
@@ -9,7 +9,7 @@ minimise NSC; it is then frozen for the test window.
 
 Why: with asymmetric costs (lost sale c_u > excess c_o) the cost-minimising stock is the
 c_u/(c_u+c_o) quantile of demand (newsvendor). For roughly symmetric forecast errors that
-quantile sits above the mean by a multiple of the demand spread — which is exactly yhat + k*sigma.
+quantile sits above the mean by a multiple of the demand spread, approximated by yhat + k*sigma.
 """
 from __future__ import annotations
 

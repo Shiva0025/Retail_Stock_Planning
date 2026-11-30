@@ -1,4 +1,4 @@
-"""Analysis A — Feature analysis & ablation (validation window only).
+"""Feature analysis and ablation study (validation window only).
 
 Question: how much does each feature group contribute, and is it consistent across models?
 Experiment: for every ML model (validation-selected hyperparameters) train on the same seeded

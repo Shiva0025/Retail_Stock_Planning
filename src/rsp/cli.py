@@ -3,7 +3,7 @@
     python -m rsp.cli <stage> --config configs/full.yaml
 
 Stages (in order): prepare, eda, tune, ablation, efficiency_scaling, freeze, final,
-efficiency, errors, report.   `all` runs every stage in that order.
+future, efficiency, errors, wrmsse, report. `all` runs every stage in that order.
 """
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def main(argv=None):
         logging.getLogger("rsp").info("=== stage %s (%s) ===", st, cfg.run_name)
         try:
             run_stage(st, cfg, args)
-        except Exception as e:  # record failures honestly, then stop
+        except Exception as e:  # log stage failure before exiting
             update_run_status(cfg, st, "failed", error=repr(e))
             traceback.print_exc()
             sys.exit(1)

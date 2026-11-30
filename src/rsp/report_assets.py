@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 
-import joblib
 import numpy as np
 import pandas as pd
 
@@ -36,8 +35,8 @@ def pipeline_diagram(path):
     stages = [("1  Inspect & validate", "raw CSVs → arrays, checks"), ("2  Calendar & split", "D=1941, n_test=194"),
               ("3  EDA (dev only)", "figures, tables"), ("4  Column audit", "static / known / outcome"),
               ("5  Features at t−14", "lags, rolling, calendar, price"), ("6  Validation & tuning", "fit ≤ V−14, score val"),
-              ("7  Benchmark", "DT, RF, 6 boosting, PCA"), ("8  Stock policy", "q=ŷ vs ŷ+k·σ"),
-              ("9  Analyses A·C·E", "ablation, efficiency, errors"), ("10  Freeze → final test", "fit ≤ T−14, score once"),
+              ("7  Benchmark", "DT, RF, 4 boosting, PCA"), ("8  Stock policy", "q=ŷ vs ŷ+k·σ"),
+              ("9  Diagnostics", "ablation, efficiency, errors"), ("10  Freeze → final test", "fit ≤ T−14, score once"),
               ("11  Artifacts & report", "models, predictions"), ("12  Streamlit UI", "reads artifacts only")]
     fig, ax = plt.subplots(figsize=(12, 4.2))
     ax.axis("off")
@@ -164,7 +163,7 @@ def build_report_assets(cfg: Config):
             tmd[c] = (tmd[c] * 100).round(2)
         (td / "test_metrics.md").write_text(md_table(tmd, "{:.3f}"))
         _bar(tm.rename(columns={"wape": "test_wape"}), "test_wape", fd / "benchmark_test_wape.png",
-             "Final TEST WAPE by model (frozen v2 configurations)")
+             "Final TEST WAPE by model")
         sens_cols = [c for c in tm.columns if c.startswith("nsc_ratio")]
         if sens_cols:
             rows = []
@@ -224,7 +223,7 @@ def _importances(cfg, fd, td):
         p = cfg.models_out / "final" / f"{m}.joblib"
         if not p.exists():
             continue
-        mod = joblib.load(p)
+        mod = M.load_model(p)
         if m == "lightgbm":
             imp = mod.booster_.feature_importance(importance_type="gain")
         else:

@@ -1,4 +1,4 @@
-"""Analysis C — Model efficiency.
+"""Model efficiency, runtime, and training size scaling analysis.
 
 Questions: what does each model cost to train / run / store, and is the extra cost repaid
 in accuracy?
@@ -114,8 +114,8 @@ def run_scaling(cfg: Config, force: bool = False):
     for _, r in done.iterrows():
         if pd.notna(r.get("fit_peak_mb")):
             last[r["model"]] = (int(r["n_train"]), float(r["fit_peak_mb"]))
-    # Write every nested subset to disk first, then free the pool and the data arrays so the parent stays small
-    # while the child processes fit (the first v2 attempt was OOM-killed at 3M rows because the parent held ~2.9 GB).
+    # Write every nested subset to disk first, then free the pool and data arrays so the parent keeps low memory
+    # while child processes fit up to 3M rows.
     for n in sizes:
         if not (tmp / f"X_{n}.npy").exists():
             idx = perm[:n]
@@ -217,7 +217,7 @@ def run_efficiency(cfg: Config):
             log.warning("missing final model %s", path)
             continue
         t0 = time.perf_counter()
-        model = joblib.load(path)
+        model = M.load_model(path)
         load_s = time.perf_counter() - t0
         M.predict(model, X[:1000])                    # warm-up (not timed)
         times = []

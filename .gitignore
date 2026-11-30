@@ -11,8 +11,6 @@ __pycache__/
 *.egg-info/
 # smoke outputs are disposable; full-run results/ (small CSV/JSON) and reports/ are kept
 results/smoke/
-# Google Drive bundles built by scripts/bundle_artifacts.py, and downloads
+# Google Drive archives and downloads
 dist/
 downloads/
-# local notes, course PDFs, archives, Drive zips and logs (not part of the submission)
-local_only/

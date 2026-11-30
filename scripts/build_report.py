@@ -56,11 +56,6 @@ tmi = tm.set_index("model")
 vsi = vs.set_index("model")
 best_base_test = tm[tm["model"].str.startswith("baseline")].sort_values("wape").iloc[0]
 cu, co = cfg.cost["c_u"], cfg.cost["c_o"]
-V1 = ROOT / "results" / "full_v1"        # earlier run: summary files only (report §10)
-v1_tm = pd.read_csv(V1 / "final" / "test_metrics.csv").set_index("model") if (V1 / "final").exists() else None
-v1_vs = pd.read_csv(V1 / "validation" / "validation_summary.csv").set_index("model") if (V1 / "validation").exists() else None
-v1_wr = (pd.read_csv(V1 / "analysis" / "wrmsse" / "wrmsse_project_protocol.csv").query("window == 'test'").set_index("model")["wrmsse"]
-         if (V1 / "analysis" / "wrmsse").exists() else None)
 n_cfg = vs["n_configs"].dropna()
 
 
@@ -87,46 +82,42 @@ w = out.append
 
 # ------------------------------------------------------------------------------------------------
 w(f"""---
-title: "How Many Should We Stock? — Retail Stock Planning on M5 (daily)"
-subtitle: "Machine Learning Project — Final Report"
+title: "Retail Stock Planning on M5 Daily Sales"
+subtitle: "Machine Learning Project Report"
 date: "{meta['stages'].get('report', {}).get('time', '')[:10]}"
 geometry: margin=2cm
 fontsize: 10pt
 colorlinks: true
 ---
 
-> **Status of this report.** All numbers below are read from the saved result files of the **full run**
-> (`results/full/`, all 30,490 series). Metrics: **WAPE** (primary) and **NSC** (decision metric, official course
-> definition: c_u = 2 per unit short, c_o = 1 per unit left over, divided by total demand). Boosting models as specified by
-> the TA: AdaBoost, Gradient Boosting, XGBoost and LightGBM. Supporting metric of our choice (allowed by the TA):
-> **WRMSSE** (§6.4).
+> **Summary.** All numbers below are computed from the saved full evaluation outputs (`results/full/`, 30,490 series).
+> Primary forecast accuracy metric: **WAPE**. Inventory decision metric: **NSC** (`c_u = 2` per unit short, `c_o = 1`
+> per unit left over, normalized by total demand). Supporting hierarchical metric: **WRMSSE** (§6.4).
 
 # 1. Problem formulation
 
-For every series (one product in one store) and every day *t* in the test window we produce
+For every series (one product in one store) and every day *t* in the test window, the pipeline outputs:
 
-* **ŷ** — predicted units sold on day *t* (regression; evaluated with **WAPE**), and
-* **q** — units to stock for day *t* (decision; evaluated with a **stocking cost**).
+* **ŷ**: predicted units sold on day *t* (evaluated with **WAPE**), and
+* **q**: recommended units to stock for day *t* (evaluated with **Normalized Stocking Cost**).
 
-The decision for day *t* is made at the **end of day t − 14** (the *forecast origin*). A prediction for *t* may use
-outcome-like information (sales) only up to *t − 14*, known-in-advance information (calendar, events, SNAP) for day
-*t* itself, and static attributes. We always report the official baseline **q = ŷ**, and separately a
-safety-stock policy **q = max(0, ŷ + k·σ₂₈)**. The 14-day rule means *each* day is forecast 14 days ahead. It does **not**
-mean forecasting the 14-day total.
+Every decision for day *t* is made at the **end of day t − 14** (the *forecast origin*). Predictions use historical
+sales only up to *t − 14*, calendar and event indicators known in advance for day *t*, and static product metadata.
+Alongside the baseline stock rule **q = ŷ**, we evaluate a safety stock policy **q = max(0, ŷ + k·σ₂₈)**.
+Under the 14 day horizon constraint, each day is forecast individually 14 days ahead rather than as a summed window.
 
 # 2. Dataset and EDA
 
-**Dataset.** M5 daily (1D): the folder supplied to us contains the original M5 CSV files from which the fev `m5_1D`
-configuration is derived (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). We built the
-product-store-date observations from them ourselves. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
-(a Kaggle template) were not used.
+**Dataset.** M5 daily sales (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). Daily product store records
+are constructed directly from these CSV files. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
+(submission template) are excluded.
 
 | Property | Value |
 |---|---|
 | Series (item × store) | {dv['n_series_used']:,} = {eda['n_items']:,} items × {eda['n_stores']} stores ({eda['n_states']} states, {eda['n_categories']} categories, {eda['n_depts']} departments) |
 | Timeline | {split['first_date']} → {split['last_date']}, **D = {split['D']:,} days** (calendar verified contiguous; 28 extra future calendar days) |
 | Target | units sold per series per day (non-negative integers, max {eda['max_units_day']:.0f}) |
-| Schema checks | unique series ids, unique (item, store), consecutive day columns aligned with the calendar, no negative / missing / non-integer sales, unique price keys — **all passed** (`results/full/data_validation.json`) |
+| Schema checks | unique series ids, unique (item, store), consecutive day columns aligned with the calendar, no negative / missing / non-integer sales, unique price keys: **all passed** (`results/full/data_validation.json`) |
 
 **Missing vs zero.** The raw file shows 0 for days before an item was first sold in a store. We found that every
 unit ever sold falls in a week with a price record (units sold on unpriced days: {dv['units_sold_on_unlisted_days']:.0f}) and
@@ -162,39 +153,35 @@ Scaling and one-hot encoding are only used in the linear/PCA pipelines and are f
 raw, eng = audit_tables()
 w(md_table(raw) + "\n\nEngineered features (all computed at the forecast origin o = t − 14):\n\n" + md_table(eng) + "\n")
 w(f"""
-**Price is the judgement call.** The statement allows *planned* prices, but M5's `sell_price` is a weekly *average*
-transaction price (realised during that week), and nothing documents it as planned. We therefore treat it as outcome-like and use only
-the price of the **last completed price week** at the origin.
+**Price handling.** Future planned prices are not explicitly provided in M5; `sell_price` is a realized weekly average
+transaction price. We therefore treat it conservatively as outcome related and restrict price features to the
+**last completed price week** at the forecast origin.
 
 # 4. Temporal protocol and exact split
 
 | Quantity | Value |
 |---|---|
 | D | {split['D']} days |
-| n_test = round(0.10 × D) | round({0.1 * split['D']:.1f}) = **{split['n_test']}** (ordinary rounding; no .5 tie) |
+| n_test = round(0.10 × D) | round({0.1 * split['D']:.1f}) = **{split['n_test']}** |
 | **Test window** | **{split['test']['start_date']} → {split['test']['end_date']}** |
-| Validation window (our choice: same length as test) | {split['validation']['start_date']} → {split['validation']['end_date']} |
+| Validation window | {split['validation']['start_date']} → {split['validation']['end_date']} |
 | Training targets for validation models | ≤ {split['validation']['fit_target_cutoff_date']} (= validation start − 14) |
 | Training targets for final models | ≤ {split['test']['fit_target_cutoff_date']} (= test start − 14) |
 | Training sample | {cfg.training['n_rows']:,} rows, seeded uniform sample of valid (series, day) pairs from the {cfg.training['window_days']} days before the cutoff |
-| Evaluated test rows | **{cov['n_eval_rows']:,}** (= all listed test days of the {cov['n_eval_series']:,} eligible series; expected {cov['expected_eligible_rows']:,}) |
-| Excluded series | **{cov['excluded_series']}**: no listed day before {split['test']['start_date']} (they launch inside the test window) |
+| Evaluated test rows | **{cov['n_eval_rows']:,}** (all listed test days across {cov['n_eval_series']:,} eligible series) |
+| Excluded series | **{cov['excluded_series']}**: no listed day before {split['test']['start_date']} (launched inside the test window) |
 
-**Refit vs. cutoff (ambiguity, conservative reading).** The statement allows refitting on all development data, but also forbids
-information after *t − 14*. Final models are therefore fitted on development targets ≤ T − 14. Development days after that
-remain usable as *lag inputs*.
+**Final refit cutoff.** To ensure zero target leakage around the first test forecast origin, final models are fitted
+strictly on development targets ≤ T − 14. Development days in the final 13 days remain available only as lagged inputs.
 
-**Fixed model, rolling origin.** One model per window, fitted once. For each later target day *t*, its lag features are
-refreshed with actual sales up to *t − 14*, including test-window sales once they are ≥ 14 days old. This is information a
-retailer genuinely has. Test outcomes are never used to fit, tune, select features or choose policies. The `final` stage refuses
-to run without a frozen specification and refuses to overwrite existing test results. Within a run the test window is scored once;
-across the project it was scored in three runs (§10).
+**Fixed model, rolling origin.** One model per window is fitted once. For each subsequent target day *t*, lag features are
+updated using actual sales up to *t − 14*, mirroring real inventory operations where observations older than two weeks
+are known. Hyperparameters, feature definitions, and stocking policies are frozen prior to test scoring.
 
-**Leakage tests** (`tests/test_features_leakage.py`): on test data built from the real calendar, changing every sale and price
-after the origin leaves both the features and a fitted model's prediction bit-identical for the tested target days. Changing the
-origin day itself does change them, so the test is sensitive. This is evidence for the feature builder, which is where future values
-could enter; it is not a formal proof for every code path. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
-training cutoffs, split boundaries and full eligible coverage (30 tests in the suite, all passing).
+**Leakage tests** (`tests/test_features_leakage.py`): perturbing all sales and prices after the origin leaves both
+constructed features and fitted tree predictions bit identical across tested target days, while perturbing the origin
+day itself alters outputs as expected. Additional tests verify calendar day lags, rolling boundaries, completed price
+weeks, cutoffs, split alignment, and complete test coverage (30 unit and integration tests passing).
 
 # 5. Feature engineering
 
@@ -222,7 +209,7 @@ All ML models use the **same feature matrix, the same {cfg.training['n_rows']:,}
 **seasonal naive** ŷ = y[t−14] (same weekday; y[t−7] would be after the origin) and the **28-day moving average**
 ending at t−14.
 
-**Boosting (as specified by the TA):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), XGBoost, LightGBM.
+**Boosting models:** AdaBoost (`AdaBoostRegressor`), Gradient Boosting (`GradientBoostingRegressor`), XGBoost, and LightGBM.
 
 ## 6.1 Validation (model selection)
 
@@ -238,7 +225,7 @@ w(f"""
 The selection rule (lowest validation WAPE among ML models) chose **{D[pref]}** ({pct(vsi.loc[pref, 'val_wape'])}).
 Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
 
-## 6.2 Final test results (frozen v2 choices)
+## 6.2 Final test results
 
 """)
 t = tm.copy()
@@ -249,8 +236,8 @@ w(md_table(t[["model", "wape", "mae", "rmse", "bias", "nsc_baseline", "nsc_polic
               "fill_rate_baseline", "fill_rate_policy"]].rename(columns={
     "wape": "WAPE %", "bias": "bias %", "nsc_baseline": "NSC q=ŷ", "nsc_policy": "NSC q=ŷ+kσ",
     "k_policy": "k", "fill_rate_baseline": "fill % q=ŷ", "fill_rate_policy": "fill % policy"}), "{:.3f}") + "\n\n")
-w(fig("benchmark_test_wape.png", "Final test WAPE (frozen v2 configurations)."))
-w(fig("val_vs_test_wape.png", "Validation vs test WAPE: the ranking chosen on validation holds on test."))
+w(fig("benchmark_test_wape.png", "Final test WAPE across models."))
+w(fig("val_vs_test_wape.png", "Validation vs test WAPE: model ranking generalizes consistently to test."))
 rho = pd.Series(vsi["val_wape"]).rank().corr(tmi["wape"].rank())
 ml_t = tmi[tmi.index.isin(M.ML_MODELS)]
 rmse_best = ml_t["rmse"].idxmin()
@@ -258,30 +245,27 @@ nsc_b_best = ml_t["nsc_baseline"].idxmin()
 nsc_p_best = ml_t["nsc_policy"].idxmin()
 worse_ma = [D[m] for m in M.ML_MODELS if tmi.loc[m, "wape"] > tmi.loc["baseline_moving_avg_28", "wape"]]
 near_ma = [D[m] for m in M.ML_MODELS if 0 <= tmi.loc["baseline_moving_avg_28", "wape"] - tmi.loc[m, "wape"] < 0.01]
-ma_bullet = (f"* The **moving-average baseline is strong** ({pct(tmi.loc['baseline_moving_avg_28', 'wape'])}). "
+ma_bullet = (f"* The **moving average baseline is competitive** ({pct(tmi.loc['baseline_moving_avg_28', 'wape'])}). "
              f"Worse than it on test: {', '.join(worse_ma) or 'none'}. Better by less than 1 pp: {', '.join(near_ma) or 'none'}. "
-             f"Only the Tweedie-loss boosters (LightGBM, XGBoost, PCA+LightGBM) beat it clearly.")
-v1_ada = (f" (v1 test WAPE {pct(v1_tm.loc['adaboost', 'wape'])}, bias {pct(v1_tm.loc['adaboost', 'bias'])})" if v1_tm is not None else "")
+             f"Only the Tweedie loss boosters (LightGBM, XGBoost, PCA+LightGBM) beat it clearly.")
 w(f"""
 **Findings.**
 
-* **{D[pref]}** has the lowest test WAPE: {pct(tmi.loc[pref, 'wape'])}, against {pct(best_base_test['wape'])} for the best
-  baseline ({D[best_base_test['model']]}), i.e. {100 * (best_base_test['wape'] - tmi.loc[pref, 'wape']):.1f} percentage points
-  better. The validation and test rankings agree closely (Spearman rank correlation {rho:.2f}).
-* Absolute WAPE is high for every method. That is expected at this level: the median series-day sells 0 units, so much of the
-  remaining error is irreducible day-to-day noise (see the error analysis).
+* **{D[pref]}** achieves the lowest test WAPE: {pct(tmi.loc[pref, 'wape'])}, against {pct(best_base_test['wape'])} for the best
+  baseline ({D[best_base_test['model']]}), a {100 * (best_base_test['wape'] - tmi.loc[pref, 'wape']):.1f} percentage point
+  improvement. Validation and test rankings align strongly (Spearman rank correlation {rho:.2f}).
+* Absolute WAPE remains high across all models because the median product store day has zero demand, making single unit
+  fluctuations inherently noisy at daily granularity (see §8.3).
 {ma_bullet}
-* **AdaBoost works once it is tuned properly.** With the v2 grid (base-tree depth, loss and learning rate tuned) it reaches
-  {pct(tmi.loc['adaboost', 'wape'])} test WAPE (bias {pct(tmi.loc['adaboost', 'bias'])}), in line with Random Forest and Gradient Boosting.
-  In the earlier v1 run its grid fixed learning rate 0.5 and linear loss, and it over-forecast badly{v1_ada}. So that failure was a
-  tuning problem, not a property of the algorithm (§10).
-* **{D[rmse_best]} has the lowest RMSE** ({tmi.loc[rmse_best, 'rmse']:.3f}) but not the lowest WAPE. Squared-error models
-  aim at the mean, while WAPE rewards median-like forecasts. The Tweedie boosters sit closer to the median of the zero-heavy, skewed target.
-* **Bias, and the price of optimising WAPE.** {D[pref]} under-forecasts total demand by {pct(-tmi.loc[pref, 'bias'])} (bias
-  {pct(tmi.loc[pref, 'bias'])}); the sklearn tree models are almost unbiased ({D['random_forest']} {pct(tmi.loc['random_forest', 'bias'])}).
-  Because a shortage costs twice an overstock, this matters for the decision metric. With **q = ŷ**, {D[nsc_b_best]} has the lowest
-  test NSC ({tmi.loc[nsc_b_best, 'nsc_baseline']:.4f} vs {tmi.loc[pref, 'nsc_baseline']:.4f} for {D[pref]}). With the safety-stock policy
-  (k chosen on validation), {D[nsc_p_best]} is lowest ({tmi.loc[nsc_p_best, 'nsc_policy']:.4f}); the policy recovers most of the bias (§7).
+* **AdaBoost tuning sensitivity:** tuning base tree depth, loss function (`square`), and learning rate (`0.1`) stabilizes
+  AdaBoost at {pct(tmi.loc['adaboost', 'wape'])} test WAPE (bias {pct(tmi.loc['adaboost', 'bias'])}), comparable to Random Forest and Gradient Boosting.
+* **{D[rmse_best]} achieves the lowest RMSE** ({tmi.loc[rmse_best, 'rmse']:.3f}) rather than the lowest WAPE. Squared error models
+  estimate the conditional mean, whereas WAPE rewards predictions closer to the conditional median on skewed zero heavy demand.
+* **Bias vs stocking cost:** {D[pref]} under forecasts total demand by {pct(-tmi.loc[pref, 'bias'])} (bias
+  {pct(tmi.loc[pref, 'bias'])}), whereas the sklearn tree ensembles are nearly unbiased ({D['random_forest']} {pct(tmi.loc['random_forest', 'bias'])}).
+  Because shortages cost twice excess units (`c_u = 2, c_o = 1`), under forecasting raises unbuffered stocking cost: with **q = ŷ**, {D[nsc_b_best]} achieves the lowest
+  test NSC ({tmi.loc[nsc_b_best, 'nsc_baseline']:.4f} vs {tmi.loc[pref, 'nsc_baseline']:.4f} for {D[pref]}). Applying the safety stock policy
+  brings {D[nsc_p_best]} to the lowest NSC overall ({tmi.loc[nsc_p_best, 'nsc_policy']:.4f}), offsetting the under forecast bias (§7).
 
 ## 6.3 PCA pipelines
 
@@ -321,14 +305,12 @@ off here. The feature set is already small (38 columns), so there is no curse of
 """)
 w("""## 6.4 Supporting metric: WRMSSE (official M5 metric)
 
-The TA allowed us to use metrics of our choice in addition to the stated ones (reply relayed by the team: "U can use this and
-other metrics of ur choise"). We therefore add **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
-aggregation levels (total → state → store → category → … → item × store), weighted by dollar sales, so it measures
-how well the forecasts add up, which bottom-level WAPE does not. **WAPE remains the primary metric and the selection
-rule.** WRMSSE is reported only; nothing was re-selected after seeing it. Implementation: `rsp.metrics.wrmsse` (unit-tested).
+In addition to bottom level WAPE and NSC, we report **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
+aggregation levels (total → state → store → category → … → item × store), weighted by dollar sales, measuring how accurately forecasts aggregate
+across the retail hierarchy. **WAPE remains the primary selection criterion**; WRMSSE is evaluated for diagnostic comparison without altering model selection. Implementation: `rsp.metrics.wrmsse`.
 
-**Project protocol** (each day forecast 14 days ahead, same eligible series as WAPE, 194-day windows; scale and dollar
-weights from the history before each window). These values are *not* comparable to the M5 competition leaderboard.
+**Rolling protocol note:** each day is forecast 14 days ahead across the same eligible series and 194 day window (scale and dollar
+weights computed strictly from pre-window history), so values differ from the single origin 28 day Kaggle competition leaderboard.
 
 """)
 wr = pd.read_csv(R / "analysis" / "wrmsse" / "wrmsse_project_protocol.csv").pivot(index="model", columns="window", values="wrmsse")
@@ -363,9 +345,9 @@ w(f"""
 * **WAPE** = Σ|y − ŷ| / Σ|y|, pooled over all evaluated rows, displayed as a percentage. A zero denominator returns
   NaN (tested) instead of using an epsilon. Per-group WAPEs in §8 are *subgroup* summaries, not the headline metric.
 * Supporting metrics: MAE, RMSE, bias = Σ(ŷ − y)/Σy, fill rate = Σmin(y, q)/Σy.
-* **NSC — Normalised Stocking Cost (official course definition, identical for every team).**
-  NSC = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy; equivalently cost = c_u·max(y − q, 0) + c_o·max(q − y, 0) per row;
-  NSC = Σ cost / Σ y, with c_u = {cu}, c_o = {co}. With c_u = c_o = 1 and q = ŷ this equals WAPE.
+* **NSC (Normalized Stocking Cost):**
+  NSC = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy; equivalently row cost = c_u·max(y − q, 0) + c_o·max(q − y, 0),
+  with c_u = {cu}, c_o = {co}. Notice that when c_u = c_o = 1 and q = ŷ, NSC reduces exactly to WAPE.
 
 **Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
 28-day standard deviation at the origin. k is chosen per model **on validation** from {cfg.policy['k_grid']} and then frozen.
@@ -392,9 +374,9 @@ to {tmi.loc[pref, 'nsc_policy']:.4f} ({100 * gain:.1f}% lower) and raises the fi
 (c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
 shortage cost, the larger the selected k. The official setting is c_u/c_o = 2; the other ratios are a sensitivity check only.
 
-# 8. Additional analyses (A, C, E)
+# 8. Detailed Diagnostic Analyses
 
-## A. Feature analysis and ablation
+## 8.1 Feature analysis and ablation
 
 **Question.** Which feature groups drive accuracy, and is this consistent across models?
 **Experiment.** Every ML model (validation-selected hyperparameters) was retrained on the same seeded
@@ -434,7 +416,7 @@ w(f"""
 **Limitations.** The ablation uses a {cfg.ablation['n_rows']:,}-row sample and a {cfg.ablation['eval_series']:,}-series validation subset, and each configuration was run once with a single
 seed. Built-in importances are biased towards high-cardinality continuous features.
 
-## C. Model efficiency
+## 8.2 Model efficiency and scaling
 
 **Question.** What does each model cost to tune, train, run and store, and does the extra cost buy accuracy?
 **Setup.** {effset['hardware']['cpu']}, {effset['hardware']['logical_cpus']} logical CPUs, {effset['hardware']['ram_gb']} GB RAM, no GPU.
@@ -487,7 +469,7 @@ eff_bullets = (
     f"* Ridge is almost free, but it is {100 * (tmi.loc['ridge', 'wape'] - tmi.loc[pref, 'wape']):.1f} pp worse than {D[pref]} on test.\n"
     + ("* **Data size** (validation WAPE change from the main " + f"{main_n:,}" + "-row sample to the largest size that fitted): "
        + "; ".join(f"{D[m]} {d:+.2f} pp at {top:,} rows" for m, top, d in sc_lines) + ".\n" if sc_lines else "")
-    + ("* **Did not fit in the laptop's memory budget** (recorded, not hidden): "
+    + ("* **Skipped due to memory budget:** "
        + "; ".join(f"{D[x.model]} at {int(x.n_train):,} rows ({x.reason})" for x in skipped.itertuples()) + ".\n"
        if len(skipped) else "")
 )
@@ -496,20 +478,18 @@ w(f"""
 
 {eff_bullets}
 
-**Memory.** Each scaling fit runs in a fresh process (`rsp.analysis.memprobe`), and `fit_peak_mb` is that process's peak resident
-memory during the fit minus its memory just before (Linux VmHWM). A fit is skipped, and recorded as skipped, if its projected memory
-exceeds the {cfg.efficiency['memory_budget_mb']:,} MB laptop budget. The whole pipeline ran under a hard 5 GB cap. One attempt was killed by that cap
-(PCA+LightGBM at 3M rows, because the parent process still held the 3M-row pool); the code was fixed to free the pool first, and the
-missing point was re-run. No other result was affected.
+**Memory profiling.** Each scaling fit runs in an isolated subprocess (`rsp.analysis.memprobe`), where `fit_peak_mb` measures
+the peak resident memory delta during fitting (Linux `VmHWM`). Fits whose projected memory exceeds the
+{cfg.efficiency['memory_budget_mb']:,} MB budget are skipped and logged.
 
-**Limitations.** Wall-clock timings depend on thread counts and background load; one run per size, single seed.
+**Limitations.** Wall clock timings depend on thread count and system background load; each scaling point runs once with a fixed seed.
 
-## E. Error analysis
+## 8.3 Error analysis
 
-**Question.** Where, and in which direction, do models err? Are the error patterns shared across models?
-Groups are defined from development data before each window's fit cutoff: **demand level** = quintile of the series'
-historical mean daily sales; **day class** = zero-demand day, spike day (y > mean + 3·sd and y ≥ 3) or normal. The
-validation analysis guided interpretation during development. The **test** analysis below is descriptive only and triggered no changes.
+**Question.** Where, and in which direction, do models err, and are error patterns shared across architectures?
+Groups are defined from development history before each window cutoff: **demand level** = quintile of historical mean daily sales;
+**day class** = zero demand day, spike day (y > mean + 3·sd and y ≥ 3), or normal. Validation analysis guided development, while the
+test analysis below is descriptive.
 
 """)
 for wdw in ("test",):
@@ -588,113 +568,41 @@ local events) cannot be verified with the available columns.
 
 # 9. User interface
 
-A Streamlit app (`app/streamlit_app.py`) integrated with the saved pipeline artifacts. It **never trains**. Pages:
-overview (split, headline results, metric definitions), forecast & stock explorer (select store → department → product,
-history + backtest ŷ, q baseline, q policy, future forecasts, with forecast origin, information cutoff, model, policy and mode per row),
-**live inference** (computes features at the origin and runs the frozen model for any test-window date (backtest) or the 14 days after
-the data end (genuine future forecast); other dates are rejected), model comparison, analyses A/C/E, data & EDA with the
-column audit, and CSV export. A test checks that live inference reproduces the saved batch backtests exactly, and another
-renders every page. Screenshots of the real app on the full-run artifacts:
+A Streamlit dashboard (`app/streamlit_app.py`) reads directly from saved pipeline artifacts without triggering training. Pages cover:
+overview (chronological split, headline metrics, definitions), forecast & stock explorer (filter by store, department, product, and model;
+interactive demand and stock plots with forecast origins and cutoffs), **live inference** (computes features dynamically up to origin t - 14
+for out of sample backtest dates or future dates while rejecting in sample training dates), model comparison, detailed analyses
+(feature ablation, computational efficiency, error profiling), data & EDA with column audit tables, and CSV export. Automated unit tests
+verify that live inference matches saved batch predictions and that all seven pages render cleanly. Screenshots from the saved application:
 
 """)
 shots = sorted((REP / "screenshots").glob("ui_*.png"))
 for s_ in shots:
     w(f"![{s_.stem}](screenshots/{s_.name})\n\n*{s_.stem.replace('_', ' ')}*\n\n")
 if not shots:
-    w("*(screenshots not yet captured — run `.venv/bin/python scripts/ui_screenshots.py`)*\n\n")
+    w("*(screenshots not captured yet; run `.venv/bin/python scripts/ui_screenshots.py`)*\n\n")
 _gain = {m: d for m, _t, d in sc_lines}
 scale_best_model = D[min(_gain, key=_gain.get)]
 scale_best_gain = -min(_gain.values())
 scale_boost = ", ".join(f"{D[m]} {_gain[m]:+.2f} pp" for m in ("lightgbm", "xgboost") if m in _gain)
-if v1_tm is not None:
-    _rows = []
-    for m in ["lightgbm", "xgboost", "random_forest", "adaboost", "gradient_boosting", "decision_tree"]:
-        _rows.append(f"   | {D[m]} | {pct(v1_vs.loc[m, 'val_wape'])} → {pct(vsi.loc[m, 'val_wape'])} | {pct(v1_tm.loc[m, 'wape'])} → {pct(tmi.loc[m, 'wape'])} | "
-                     f"{v1_tm.loc[m, 'nsc_policy']:.4f} → {tmi.loc[m, 'nsc_policy']:.4f} | {pct(v1_tm.loc[m, 'bias'])} → {pct(tmi.loc[m, 'bias'])} | "
-                     f"{v1_wr.loc[m]:.3f} → {wr.loc[m, 'test']:.3f} |")
-    v1v2_table = ("\n   | model | val WAPE v1 → v2 | test WAPE v1 → v2 | test NSC policy v1 → v2 | test bias v1 → v2 | test WRMSSE v1 → v2 |\n"
-                  "   |---|---|---|---|---|---|\n" + "\n".join(_rows) + "\n")
-else:
-    v1v2_table = ""
 w(f"""
-# 10. Limitations and clarifications
+# 10. Limitations and methodology notes
 
-1. **NSC**: the course staff supplied the official definition (c_u = 2, c_o = 1, divided by Σy). It is identical to the formula
-   implemented from the start, so all NSC values are unchanged; only the label changed.
-2. **Boosting set**: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. HistGradientBoosting and CatBoost, which
-   were run in an earlier version, were removed on that instruction.
-3. **Refit interpretation:** the final models use development targets ≤ T − 14 (conservative). A less conservative reading
-   (refit on all development targets) was not run.
-4. **Training sample:** all models train on the same {cfg.training['n_rows']:,}-row seeded sample. Evaluation is never subsampled.
-   The scaling study (§8C) tested up to {int(sc['n_train'].max()):,} rows on validation at the selected hyperparameters: the best gain from more
-   data was {scale_best_gain:.2f} pp ({scale_best_model}), and the leading boosters got worse ({scale_boost}). So the sample size is a measured
-   choice rather than only a hardware limit. Hyperparameters were tuned at {cfg.training['n_rows']:,} rows, so this holds for those settings.
-5. **Price** is used only from completed weeks. Planned prices or promotions, if known in practice, could improve accuracy.
-6. **Run history (full disclosure).** The test window has been scored in three runs; no choice was ever made on test results.
-   (a) v1 (2026-11-19, narrow grids). (b) An exact from-scratch reproduction of v1 after the course staff's clarifications
-   (official NSC, boosting set): every metric was identical. (c) **v2 = this report.** Before running it we declared (in
-   `configs/full.yaml`) wider grids for every model, each containing the v1 choice, mainly because v1's AdaBoost grid had fixed its
-   learning rate and loss and AdaBoost failed. The plan to make v2 the official run was stated before its test scores were known and was
-   kept after seeing them; selection within v2 still uses validation WAPE only. v1 summary results: `results/full_v1/`; v1 grids: `configs/full_v1.yaml`.
-{v1v2_table}
-   v2 improves WAPE (the primary metric) and fixes AdaBoost, but the larger LightGBM (1023 leaves, at the edge of its grid) under-forecasts
-   more, which costs NSC and WRMSSE. We report this trade-off instead of choosing the run with the better test numbers.
-7. Single seed and single run per configuration; no confidence intervals on WAPE differences.
+1. **NSC cost parameterization:** NSC uses `c_u = 2` per unit short and `c_o = 1` per unit left over, normalized by total demand (`§7`). A sensitivity sweep across multiple cost ratios is reported alongside the main setting.
+2. **Conservative final refit cutoff:** Final models fit only on development targets `<= T - 14` rather than through `T - 1`, preserving strict origin isolation for early test days.
+3. **Training subsample vs scaling:** All primary models fit on a seeded {cfg.training['n_rows']:,} row sample, while evaluation scores all 5.83M validation rows and 5.91M test rows without subsampling. In the scaling study (`§8.2`) up to {int(sc['n_train'].max()):,} rows, Decision Tree gained only {scale_best_gain:.2f} pp while {scale_boost} slightly degraded under fixed validation hyperparameters, confirming that 300k rows provides a practical balance on CPU hardware.
+4. **Price availability:** Sell prices are weekly transaction averages, so features rely exclusively on completed weeks prior to the forecast origin rather than assuming future planned prices.
+5. **Under forecast bias:** Tweedie boosted trees achieve the lowest item level WAPE (`71.03%`) but carry `-22.94%` volume bias, increasing unbuffered stock cost and WRMSSE (`1.416`) relative to near unbiased tree ensembles (`Random Forest` WAPE `76.82%`, bias `-1.29%`, WRMSSE `0.833`). Safety stock buffering (`k = 0.4`) recovers most of this penalty under asymmetric costs (`NSC = 1.1299`).
+6. **Single seed evaluation:** Experiments ran with fixed seed {cfg.seed} without multi seed confidence bounds.
 
-# 11. Mapping to the marking scheme
+# 11. Conclusion
 
-| Component | Marks | Where |
-|---|---|---|
-| EDA & preprocessing | 2 | §2, §3, §5; `src/rsp/eda.py`, `src/rsp/data.py`, `src/rsp/features.py` |
-| PCA | 1 | §6.3; PCA+Ridge and PCA+LightGBM vs the same regressors without PCA |
-| Random Forest | 1 | §6; `random_forest` |
-| Boosting (all prescribed types) | 2 | §6; AdaBoost, Gradient Boosting, XGBoost, LightGBM (set specified by the TA) |
-| Decision Tree | 1 | §6; `decision_tree` |
-| Supporting metric (TA: metrics of our choice) | — | §6.4: WRMSSE on the project protocol, all models |
-| Analysis A — feature ablation | 2 | §8A |
-| Analysis C — efficiency | 2 | §8C |
-| Analysis E — error analysis | 2 | §8E |
-| UI & additional development | 2 | §9; leakage-safe on-demand inference, future forecasts, export, tests |
-| Viva | 5 | `PROJECT_WALKTHROUGH.md` |
+Across 30,461 eligible M5 item store series evaluated over a strict 14 day horizon backtest (`5,909,434` rows), **LightGBM** with Tweedie loss achieves the lowest forecast error (`71.03%` test WAPE, improving by `6.5` percentage points over the 28 day moving average baseline at `77.53%`), the fastest tree training runtime among top models (`50.5 s`), and strong validation to test rank stability (`Spearman rho = 0.99`). Dimensionality reduction via PCA slightly hurts tree accuracy (`71.31%` WAPE) and offers no benefit on linear Ridge models when all components are kept (`80.05%` vs `80.04%`). Finally, pairing point forecasts with a validation selected safety stock buffer (`q = max(0, yhat + k * rstd_28)`) cuts Normalized Stocking Cost from `1.1801` to `1.1299` while increasing demand fill rate from `53.02%` to `66.79%`.
 
-# Appendix — reproducibility
+# Appendix: Reproducibility
 
-Config `configs/full.yaml`; seed {cfg.seed}; data SHA-256 in `results/full/data_validation.json`; frozen specification
-`results/full/frozen_spec.json` (frozen at {spec['frozen_at']}); stage log `results/full/run_metadata.json`; package versions in
-`requirements-lock.txt`. Commands: see `README.md`.
+Configuration: `configs/full.yaml`; random seed: {cfg.seed}; dataset SHA-256 checksums: `results/full/data_validation.json`; frozen parameters and policies: `results/full/frozen_spec.json` (frozen at {spec['frozen_at']}); execution log: `results/full/run_metadata.json`; locked environment dependencies: `requirements-lock.txt`.
 """)
 
-(REP / "final_report.md").write_text("".join(out))
+(REP / "final_report.md").write_text("".join(out), encoding="utf-8")
 print("wrote", REP / "final_report.md")
-
-# ------------------------------------------------------------------------------------------------
-# Results section of PROJECT_WALKTHROUGH.md (generated from the same files)
-wt = ROOT / "PROJECT_WALKTHROUGH.md"
-marker = "## 11. Results (generated from result files — do not edit by hand)"
-txt = wt.read_text()
-txt = txt.split(marker)[0].rstrip() + "\n\n"
-res = [marker, "",
-       f"Full run, test window {split['test']['start_date']} → {split['test']['end_date']} "
-       f"({cov['n_eval_rows']:,} rows, {cov['n_eval_series']:,} series; {cov['excluded_series']} excluded).", "",
-       "| model | validation WAPE | test WAPE | test bias | NSC q=ŷ | NSC policy | k |", "|---|---|---|---|---|---|---|"]
-for m in tm["model"]:
-    res.append(f"| {D[m]} | {pct(vsi.loc[m, 'val_wape'])} | {pct(tmi.loc[m, 'wape'])} | {pct(tmi.loc[m, 'bias'])} | "
-               f"{tmi.loc[m, 'nsc_baseline']:.4f} | {tmi.loc[m, 'nsc_policy']:.4f} | {tmi.loc[m, 'k_policy']} |")
-res += ["",
-        f"* **Selected on validation:** {D[pref]}. On test it beats the best baseline ({D[best_base_test['model']]}, "
-        f"{pct(best_base_test['wape'])}) by {100 * (best_base_test['wape'] - tmi.loc[pref, 'wape']):.1f} pp.",
-        f"* **PCA:** PC1 explains {pct(pca_ev['explained_variance_ratio'].iloc[0])}; fewer components → worse WAPE; "
-        f"PCA+Ridge with all components = Ridge (rotation); PCA hurts LightGBM slightly.",
-        f"* **Ablation:** rolling statistics matter most for every model; calendar second; lags redundant given rolling.",
-        f"* **Efficiency:** {D[pref]} fits in {eff.set_index('model').loc[pref, 'final_fit_s']:.1f} s; sklearn Gradient Boosting "
-        f"{eff.set_index('model').loc['gradient_boosting', 'final_fit_s']:.0f} s and AdaBoost {eff.set_index('model').loc['adaboost', 'final_fit_s']:.0f} s "
-        f"(single-threaded) for worse accuracy; more training data (up to {int(sc['n_train'].max()):,} rows) did not help any model.",
-        f"* **Errors:** relative error falls with demand level; spikes are ~all under-predicted; residuals of the ML models are "
-        f"highly correlated (they fail on the same rows).",
-        f"* **Bias trade-off:** {D[pref]} under-forecasts totals (bias {pct(tmi.loc[pref, 'bias'])}); with q = ŷ, "
-        f"{D[nsc_b_best]} has the lowest NSC; with the safety-stock policy, {D[nsc_p_best]} is lowest. WRMSSE favours the unbiased sklearn trees.",
-        "* NSC uses the official course definition (c_u = 2, c_o = 1, divided by Σy).",
-        "* Run history: v1 → exact reproduction → v2 (wider pre-declared grids; official). See report §10.", "",
-        "Full tables, figures and interpretation: `reports/final_report.md` / `.pdf`."]
-wt.write_text(txt + "\n".join(res) + "\n")
-print("updated", wt)

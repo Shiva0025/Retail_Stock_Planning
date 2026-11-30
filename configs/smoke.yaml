@@ -14,7 +14,7 @@ training:
   window_days: 730
   n_rows: 8000
 
-cost:                               # official NSC costs
+cost:                               # Normalized Stocking Cost weights
   c_u: 2.0
   c_o: 1.0
   sensitivity_ratios: [1.0, 2.0, 4.0]

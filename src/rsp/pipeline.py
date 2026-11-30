@@ -1,6 +1,6 @@
 """Training, chronological tuning, policy selection, freezing and the single final evaluation.
 
-Protocol (see IMPLEMENTATION_PLAN.md §3):
+Protocol:
   * validation models: training targets <= V-14 (first validation origin); scored on every
     eligible row of the validation window with lag inputs refreshed up to each row's origin.
   * final models: frozen hyperparameters, refit on development targets <= T-14 (first test
@@ -300,7 +300,7 @@ def freeze(cfg: Config):
 def final(cfg: Config, force: bool = False):
     spec_p = cfg.results / "frozen_spec.json"
     if not spec_p.exists():
-        raise RuntimeError("no frozen_spec.json — run `freeze` first; the test window is only used after freezing")
+        raise RuntimeError("no frozen_spec.json: run `freeze` first; the test window is only used after freezing")
     out = cfg.results / "final"
     if (out / "test_metrics.csv").exists() and not force:
         raise RuntimeError("final evaluation already exists; refusing to re-run on the test window (use --force "
@@ -309,9 +309,9 @@ def final(cfg: Config, force: bool = False):
     spec = load_json(spec_p)
     ctx = Ctx(cfg)
     data = ctx.data
-    # Task §2 asks for y_hat and q for EVERY series; the hold-out rule (§4.4) evaluates only series with a
-    # development observation. Excluded series (launched inside the test window) are therefore predicted
-    # too, flagged evaluated=False, and never enter any metric.
+    # Predict y_hat and q for every series, while evaluating only series with at least one
+    # development observation. Excluded series (launched inside the test window) are flagged
+    # evaluated=False and never enter any metric.
     excl = ~data.eligible_series("test")
     ex = ctx.fb.build(days=window_days(data, "test"), rows_mask=excl) if excl.any() else None
     ctx.release_builder()
@@ -451,7 +451,7 @@ def future_forecasts(cfg: Config, ctx: Ctx, spec: dict, mdir: Path):
     fdir.mkdir(parents=True, exist_ok=True)
     for name in M.BASELINES + M.ML_MODELS:
         yhat = M.baseline_predict(name, X, ALL_FEATURES) if name in M.BASELINES else \
-            M.predict(joblib.load(mdir / f"{name}.joblib"), X)
+            M.predict(M.load_model(mdir / f"{name}.joblib"), X)
         f = ids.copy()
         f["model"] = name
         f["y_hat"] = yhat

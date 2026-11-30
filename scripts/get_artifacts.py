@@ -1,4 +1,4 @@
-"""Install the pre-trained results (models + predictions) so you do NOT have to retrain.
+"""Install the pretrained results (models + predictions) so you do NOT have to retrain.
 
 Usage (run from the project folder, with the virtual environment's Python):
     python scripts/get_artifacts.py              # use zips already in downloads/ (or download them, see below)
@@ -49,7 +49,7 @@ def download(manifest: dict) -> None:
         import gdown
     except ImportError:
         sys.exit("The `gdown` package is missing. Install it with:  python -m pip install gdown\n"
-                 "or download the zip files by hand (README, section 'Download the pre-trained results').")
+                 "or download the zip files by hand (README, section 'Download pretrained results').")
     DL.mkdir(exist_ok=True)
     for name, b in manifest["bundles"].items():
         url = links.get(name, "")
@@ -68,7 +68,7 @@ def download(manifest: dict) -> None:
         except TypeError:
             gdown.download(url, str(target), quiet=False)                 # gdown >= 6 understands share links itself
         if not target.exists():
-            sys.exit(f"Download of {b['zip']} failed. Download it by hand (README, section 1.5, option B).")
+            sys.exit(f"Download of {b['zip']} failed. Download it manually from the Google Drive link in README.")
 
 
 def verify_files(entries: dict) -> int:
@@ -127,7 +127,7 @@ def main() -> None:
     print()
     if total_err:
         sys.exit(f"{total_err} problem(s) found. See the messages above.")
-    print("Done. Pre-trained results are installed. Next: start the app (README, section 'Run the app').")
+    print("Done. Pretrained results are installed. Next: start the app (README, section 'Run the app').")
 
 
 if __name__ == "__main__":

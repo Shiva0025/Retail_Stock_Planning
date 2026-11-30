@@ -1,4 +1,4 @@
-"""Retail Stock Planning — interactive UI.
+"""Retail Stock Planning: interactive UI.
 
 Reads ONLY saved artifacts produced by the pipeline (`python -m rsp.cli ...`); it never trains.
 Run:  streamlit run app/streamlit_app.py            (full run artifacts)
@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from rsp import models as M  # noqa: E402
 from rsp.config import load_config, load_json  # noqa: E402
 
-st.set_page_config(page_title="Retail Stock Planning", page_icon="📦", layout="wide")
+st.set_page_config(page_title="Retail Stock Planning", layout="wide")
 
 BLUE, ORANGE, AQUA, GRAY = "#2a78d6", "#eb6834", "#1baf7a", "#9a9890"
 
@@ -71,14 +71,14 @@ def future_frame(_cfg_name: str, model: str, series_id: str):
 cfg = get_cfg()
 missing = [p for p in [cfg.data_out / "Y.npy", cfg.results / "frozen_spec.json", cfg.results / "final" / "test_metrics.csv"]
            if not p.exists()]
-st.sidebar.title("📦 Retail Stock Planning")
+st.sidebar.title("Retail Stock Planning")
 st.sidebar.caption(f"Artifacts: **{cfg.run_name}** run (`{Path(cfg.config_path).name}`)")
 if cfg.run_name != "full":
     st.sidebar.warning("SMOKE-TEST artifacts: tiny subset, NOT project results.")
 if missing:
-    st.error("Required pipeline artifacts are missing — run the pipeline first:\n\n" +
+    st.error("Required pipeline artifacts are missing; run the pipeline first:\n\n" +
              "\n".join(f"- `{p.relative_to(ROOT)}`" for p in missing) +
-             f"\n\n`scripts/run_capped.sh {Path(cfg.config_path).relative_to(ROOT)} prepare tune freeze final`")
+             f"\n\n`python scripts/run_stages.py {Path(cfg.config_path).relative_to(ROOT)} prepare tune freeze final`")
     st.stop()
 
 data = get_data(cfg)
@@ -90,7 +90,7 @@ val_summary = read_csv(str(cfg.results / "validation" / "validation_summary.csv"
 MODELS = M.BASELINES + M.ML_MODELS
 avail = [m for m in MODELS if wide(cfg, m, "yhat") is not None]
 
-PAGES = ["Overview", "Forecast & stock explorer", "Live inference", "Model comparison", "Analyses (A · C · E)",
+PAGES = ["Overview", "Forecast & stock explorer", "Live inference", "Model comparison", "Model analyses",
          "Data & EDA", "Export"]
 _qp = st.query_params.get("page")          # deep links, e.g. ?page=2 (used for demo links and screenshots)
 _default = int(_qp) if _qp is not None and str(_qp).isdigit() and int(_qp) < len(PAGES) else 0
@@ -137,7 +137,7 @@ if page == "Overview":
         {"part": "Final refit", "dates": f"{sp['first_date']} → {sp['test']['fit_target_cutoff_date']}",
          "role": "training targets for the frozen final models (≤ T−14)"},
         {"part": "Test (frozen choices only)", "dates": f"{sp['test']['start_date']} → {sp['test']['end_date']}",
-         "role": "historical backtest — final numbers only"},
+         "role": "historical backtest (final evaluation only)"},
         {"part": "Future", "dates": f"{sp['future']['start_date']} → {sp['future']['end_date']}",
          "role": "genuine forecasts (no actuals exist)"}]), hide_index=True, use_container_width=True)
     st.caption(f"Excluded from test evaluation: {sp['test_excluded_series']} series with no listed day before "
@@ -149,8 +149,8 @@ if page == "Overview":
                                       "nsc_policy": "NSC (q=ŷ+kσ)", "k_policy": "k"}),
                  hide_index=True, use_container_width=True)
     st.info("**Metrics.** WAPE = Σ|y−ŷ| / Σy (primary). NSC = (c_u·Σmax(y−q,0) + c_o·Σmax(q−y,0)) / Σy with "
-            "c_u = %s per unit short and c_o = %s per unit left over (official course definition). Lower is better for both. "
-            "Boosting models as specified by the TA: AdaBoost, Gradient Boosting, XGBoost, LightGBM."
+            "c_u = %s per unit short and c_o = %s per unit left over. Lower is better for both. "
+            "Boosting models: AdaBoost, Gradient Boosting, XGBoost, LightGBM."
             % (spec["policy"]["cost"]["c_u"], spec["policy"]["cost"]["c_o"]))
 
 # ----------------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ elif page == "Live inference":
             cc[0].metric("Forecast ŷ", f"{r.y_hat:.2f} units")
             cc[1].metric("Stock q (baseline q=ŷ)", f"{r.q_baseline:.2f}")
             cc[2].metric(f"Stock q (policy, k={r.k_policy})", f"{r.q_policy:.2f}")
-            cc[3].metric("Actual", "—" if r.actual is None else f"{r.actual:.0f}")
+            cc[3].metric("Actual", "-" if r.actual is None else f"{r.actual:.0f}")
             st.markdown(f"- **Target date:** {r.target_date.date()}  \n- **Forecast origin:** {r.forecast_origin.date()}  \n"
                         f"- **Information cutoff:** {r.information_cutoff}  \n- **Model:** {M.DISPLAY[r.model]} "
                         f"(trained on targets ≤ {spec['training']['final_fit_target_cutoff']})")
@@ -272,7 +272,7 @@ elif page == "Model comparison":
         with st.expander("Full tuning log"):
             table(cfg.results / "validation" / "tuning_log.csv")
     with t2:
-        st.caption("Scored with the frozen v2 choices (the test window was scored in three runs in total; report §10). NSC uses the official course definition (c_u = 2, c_o = 1).")
+        st.caption("Scored once on the test holdout window using validation selected hyperparameters and stock policies. NSC uses c_u = 2, c_o = 1.")
         st.dataframe(test_metrics, hide_index=True, use_container_width=True)
         fig("benchmark_test_wape.png")
         fig("val_vs_test_wape.png")
@@ -294,9 +294,9 @@ elif page == "Model comparison":
             st.info("run `python -m rsp.cli wrmsse --config ...` to produce the WRMSSE table")
 
 # ----------------------------------------------------------------------------------------
-elif page == "Analyses (A · C · E)":
+elif page == "Model analyses":
     st.title("Additional analyses")
-    a, c, e = st.tabs(["A · Feature ablation", "C · Efficiency", "E · Error analysis"])
+    a, c, e = st.tabs(["Feature ablation", "Efficiency", "Error analysis"])
     with a:
         st.markdown("**Question:** which feature groups matter, for which models? Each group is removed in turn; "
                     "positive Δ = WAPE got worse = the group helped. (validation window)")
@@ -304,7 +304,7 @@ elif page == "Analyses (A · C · E)":
         table(cfg.results / "analysis" / "ablation" / "ablation_delta_pivot.csv")
         fig("importance_by_group.png")
     with c:
-        st.markdown("**Question:** what does each model cost to train, run and store — and is it worth it?")
+        st.markdown("**Question:** what does each model cost to train, run and store, and is it worth it?")
         fig("efficiency_tradeoff.png")
         fig("efficiency_scaling.png")
         table(cfg.results / "analysis" / "efficiency" / "efficiency_table.csv")

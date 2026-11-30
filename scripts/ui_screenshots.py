@@ -40,6 +40,8 @@ try:
         for i, name in enumerate(NAMES):
             page.goto(f"http://localhost:{PORT}/?page={i}&run=1")
             page.wait_for_selector("[data-testid='stSidebar']", timeout=120_000)
+            if name == "export":
+                page.wait_for_selector("[data-testid='stDownloadButton']", timeout=120_000)
             # wait until the script run finished (status widget disappears) and images are loaded
             page.wait_for_function("!document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=180_000)
             page.wait_for_load_state("networkidle")

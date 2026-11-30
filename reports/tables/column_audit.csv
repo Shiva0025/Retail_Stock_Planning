@@ -13,6 +13,6 @@ month / year,calendar,"month, year",known-in-advance,yes,month used; year NOT us
 event_name_1/2,calendar,holiday / event name,known-in-advance,yes,Christmas flag (stores closed) from the name,Holidays and events are scheduled in advance.
 event_type_1/2,calendar,event type,known-in-advance,yes,"4 binary flags for day t: Religious, National, Cultural, Sporting",Published event calendar.
 snap_CA/TX/WI,calendar,SNAP food-stamp purchase allowed,known-in-advance,yes,flag for the store's state on day t,SNAP dates are published in advance by each state.
-sell_price,prices,weekly average price of item in store,outcome-like (treated conservatively),only completed price weeks <= t-14,price of the last completed week at origin; ratio to its 52-week mean; ratio to 4 weeks earlier,"A weekly AVERAGE transaction price is partly realised during the week and planned prices are not documented, so the statement's 'planned price' allowance is not assumed."
+sell_price,prices,weekly average price of item in store,outcome-like (treated conservatively),only completed price weeks <= t-14,price of the last completed week at origin; ratio to its 52-week mean; ratio to 4 weeks earlier,"A weekly AVERAGE transaction price is partly realised during the week and planned future prices are not documented, so only completed price weeks are used."
 sales_train_validation.csv,file,Kaggle subset (d_1..d_1913),not used,-,-,Strict subset of sales_train_evaluation.csv.
-sample_submission.csv,file,Kaggle submission template,not used,-,-,"Not data; belongs to the Kaggle protocol, which we do not follow."
+sample_submission.csv,file,Kaggle submission template,not used,-,-,Submission template not used in this rolling origin pipeline.

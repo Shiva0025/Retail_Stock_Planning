@@ -1,4 +1,4 @@
-"""Column availability audit (required by the problem statement §5).
+"""Column availability audit for raw dataset columns and engineered features.
 
 Type is one of: static | known-in-advance | outcome-like | identifier | not used.
 "Availability at origin" states what can be used for target day t when the decision is made at
@@ -41,12 +41,12 @@ RAW = [
     ("sell_price", "prices", "weekly average price of item in store", "outcome-like (treated conservatively)",
      "only completed price weeks <= t-14",
      "price of the last completed week at origin; ratio to its 52-week mean; ratio to 4 weeks earlier",
-     "A weekly AVERAGE transaction price is partly realised during the week and planned prices are not "
-     "documented, so the statement's 'planned price' allowance is not assumed."),
+     "A weekly AVERAGE transaction price is partly realised during the week and planned future prices are not "
+     "documented, so only completed price weeks are used."),
     ("sales_train_validation.csv", "file", "Kaggle subset (d_1..d_1913)", "not used", "-", "-",
      "Strict subset of sales_train_evaluation.csv."),
     ("sample_submission.csv", "file", "Kaggle submission template", "not used", "-", "-",
-     "Not data; belongs to the Kaggle protocol, which we do not follow."),
+     "Submission template not used in this rolling origin pipeline."),
 ]
 
 ENGINEERED = [

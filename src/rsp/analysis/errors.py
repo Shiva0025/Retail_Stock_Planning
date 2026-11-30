@@ -1,7 +1,7 @@
-"""Analysis E — Error analysis across all models.
+"""Error analysis across all models.
 
 Run on the VALIDATION window (used for interpretation during development) and, after freezing,
-on the TEST window (purely descriptive — it triggers no further tuning).
+on the TEST window (purely descriptive, triggering no further tuning).
 
 Groups are defined from development data available before the window's fit cutoff:
   * demand level: quintiles of each series' mean daily sales over its training history
@@ -189,7 +189,7 @@ def _plots(cfg, window, df, preds, models, ov, lg, corr):
                             color="white" if v > 0.6 * vmax else "#0b0b0b")
         ax.grid(False)
         fig.colorbar(im, ax=ax, shrink=0.8).set_label("WAPE (%)")
-        ax.set_title(f"WAPE by {title} — {window}")
+        ax.set_title(f"WAPE by {title} ({window})")
         save(fig, fd / f"errors_{tag}_by_{g}.png")
     # 3. daily WAPE over time (best 3 ML + baselines)
     ml_order = [m for m in order if m in M.ML_MODELS][:3]

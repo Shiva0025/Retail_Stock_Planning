@@ -1,9 +1,9 @@
 """On-demand inference with the FROZEN final models (used by the UI; never trains).
 
 For a series and target date t, the forecast origin is t-14. We build features from a small
-subset of series — the series' item group (same item, all stores) and store-department group —
-which is exactly the information the hierarchy features need, so the result is identical to the
-full-batch pipeline (verified in tests/test_forecast.py).
+subset of series (the series' item group and store department group), which is
+exactly the information the hierarchy features need, so the result is identical to the
+full batch pipeline (verified in tests/test_pipeline_artifacts.py).
 
 Supported target dates:
   * test window      -> "historical backtest": out-of-sample for the frozen models (trained on
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import joblib
 import numpy as np
 import pandas as pd
 
@@ -54,7 +53,7 @@ class Forecaster:
         self.data = load_data(cfg, mmap=True)
         spec_p = cfg.results / "frozen_spec.json"
         if not spec_p.exists():
-            raise FileNotFoundError("frozen_spec.json missing — run the pipeline (freeze/final) first")
+            raise FileNotFoundError("frozen_spec.json missing: run the pipeline (freeze/final) first")
         self.spec = load_json(spec_p)
         self.h = int(self.spec["horizon"])
         self._models: dict = {}
@@ -73,7 +72,7 @@ class Forecaster:
             p = self.cfg.models_out / "final" / f"{name}.joblib"
             if not p.exists():
                 raise ForecastError(f"model artifact missing: {p}")
-            self._models[name] = joblib.load(p)
+            self._models[name] = M.load_model(p)
         return self._models[name]
 
     def group_rows(self, s: int) -> np.ndarray:

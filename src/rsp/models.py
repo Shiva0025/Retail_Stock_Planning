@@ -4,11 +4,10 @@ Every model consumes the same feature matrix (numpy float32, columns = `features
 non-negative forecasts: predictions are clipped at 0 for ALL models (units sold cannot be
 negative); this is the only post-processing applied to y_hat.
 
-Boosting: the marking scheme says "all prescribed types"; the TA specified the set to use:
-AdaBoost, Gradient Boosting, XGBoost and LightGBM. (HistGradientBoosting and CatBoost were run in an
-earlier version and removed on the TA's instruction; their outputs are not reported.)
+Evaluated model families include Decision Tree, Random Forest, AdaBoost, Gradient Boosting,
+XGBoost, LightGBM, Ridge regression, and PCA pipelines.
 
-PCA is a dimensionality-reduction step, not a regressor, so it is benchmarked as a pipeline:
+PCA is a dimensionality reduction step, not a regressor, so it is benchmarked as a pipeline:
   numeric block -> log1p -> StandardScaler -> PCA(k)   (fitted on training rows only)
   nominal codes (dow, month, store, ...) -> one-hot   (linear pipelines) / passthrough (trees)
   binary flags -> passthrough
@@ -33,7 +32,7 @@ from .features import BINARY_FEATURES, NUMERIC_FEATURES, ONEHOT_FEATURES
 N_JOBS = int(os.environ.get("RSP_N_JOBS", max(1, (os.cpu_count() or 1) - 4)))
 PREDICT_CHUNK = 250_000   # rows per predict call: bounds the temporary memory of large ensembles
 
-BOOSTING = ["adaboost", "gradient_boosting", "xgboost", "lightgbm"]   # boosting set confirmed by the TA
+BOOSTING = ["adaboost", "gradient_boosting", "xgboost", "lightgbm"]
 TREE_MODELS = ["decision_tree", "random_forest"] + BOOSTING
 LINEAR_MODELS = ["ridge", "pca_ridge"]
 PCA_MODELS = ["pca_ridge", "pca_lightgbm"]
@@ -103,6 +102,50 @@ def make_model(name: str, params: dict, features: list[str], seed: int):
         return Pipeline([("prep", preprocessor(features, p["n_components"], False, seed, use_pca=True)),
                          ("reg", LGBMRegressor(random_state=seed, n_jobs=N_JOBS, verbose=-1, **lgb))])
     raise KeyError(name)
+
+
+def load_model(path):
+    """Load a serialized model, repairing cross-platform XGBoost RNG streams if needed."""
+    import joblib
+
+    try:
+        return joblib.load(path)
+    except Exception as exc:
+        if "input stream corrupted" not in str(exc):
+            raise
+
+    import re
+    import xgboost as xgb
+
+    captured: dict[str, bytes] = {}
+    orig_setstate = xgb.Booster.__setstate__
+
+    def _capture(self, state):
+        captured["buf"] = bytes(state["handle"])
+        self.__dict__.update({**state, "handle": None})
+
+    try:
+        xgb.Booster.__setstate__ = _capture
+        model = joblib.load(path)
+    finally:
+        xgb.Booster.__setstate__ = orig_setstate
+
+    # Replace platform-specific C++ mt19937 state string with a locally valid buffer
+    probe = xgb.XGBRegressor(n_estimators=1, max_depth=1, tree_method="hist", random_state=42)
+    probe.fit(np.zeros((4, 2), dtype=np.float32), np.zeros(4, dtype=np.float32))
+    local_raw = bytes(probe.get_booster().__getstate__()["handle"])
+    m_loc = re.search(rb"rng_stateSL(.{8})", local_raw)
+    m_src = re.search(rb"rng_stateSL(.{8})", captured.get("buf", b""))
+    if not m_loc or not m_src:
+        raise ValueError(f"Failed to normalize serialized XGBoost stream for {path}")
+    ln_loc = int.from_bytes(m_loc.group(1), "big")
+    ln_src = int.from_bytes(m_src.group(1), "big")
+    rep = b"rng_stateSL" + m_loc.group(1) + local_raw[m_loc.end():m_loc.end() + ln_loc]
+    patched = bytearray(captured["buf"][:m_src.start()] + rep + captured["buf"][m_src.end() + ln_src:])
+    booster = xgb.Booster()
+    booster.__setstate__({"handle": patched})
+    model._Booster = booster
+    return model
 
 
 def predict(model, X: np.ndarray) -> np.ndarray:

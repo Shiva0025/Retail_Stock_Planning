@@ -1,4 +1,4 @@
-"""Split boundaries, coverage, saved predictions, model I/O and the UI — using smoke artifacts."""
+"""Split boundaries, coverage, saved predictions, model I/O and the UI using smoke artifacts."""
 import joblib
 import numpy as np
 import pandas as pd
@@ -48,10 +48,10 @@ def test_complete_eligible_test_coverage(smoke_cfg):
     keys = None
     for m in M.BASELINES + M.ML_MODELS:
         allp = pd.read_parquet(smoke_cfg.preds_out / "test" / f"{m}.parquet")
-        # every listed test row of EVERY series gets a forecast (task §2) ...
+        # every listed test row of EVERY series gets a forecast ...
         assert len(allp) == int((~np.isnan(data.Y[:, T:])).sum())
         assert (allp.loc[~allp["evaluated"], "series_id"].astype(str).isin(excluded)).all()
-        # ... but only eligible rows are evaluated (hold-out rule §4.4)
+        # ... but only eligible rows (with development history) are evaluated
         p = allp[allp["evaluated"]].reset_index(drop=True)
         assert len(p) == expected == data.split["test_eligible_rows"]
         assert not p["y_hat"].isna().any() and (p["y_hat"] >= 0).all()

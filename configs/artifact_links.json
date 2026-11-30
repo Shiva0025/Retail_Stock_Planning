@@ -1,5 +1,5 @@
 {
-    "_comment": "Google Drive share links (\"Anyone with the link can view\") for the zips built by scripts/bundle_artifacts.py. Used by: python scripts/get_artifacts.py --download",
+    "_comment": "Google Drive share links (Anyone with the link can view) for precomputed artifact archives. Used by: python scripts/get_artifacts.py --download",
     "core": "https://drive.google.com/file/d/1pQpkVGyIyxVKjWOMxyr4WjFCYQmXqv9Y/view?usp=sharing",
     "features": "https://drive.google.com/file/d/1qm-wiQx4S4cpKXUBh7mS1HNE0qi6A9U8/view?usp=sharing"
 }

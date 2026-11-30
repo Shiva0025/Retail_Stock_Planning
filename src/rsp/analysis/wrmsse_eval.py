@@ -78,6 +78,6 @@ def _plot(cfg, tab):
         ax.text(v + 0.005, i, f"{v:.3f}", va="center", fontsize=7.5)
     ax.set_xlim(t["wrmsse"].min() * 0.9, t["wrmsse"].max() * 1.06)
     ax.set_xlabel("WRMSSE (lower is better)")
-    ax.set_title("Test WRMSSE — project protocol (14-day-ahead, 194 days); not leaderboard-comparable")
+    ax.set_title("Test WRMSSE: rolling protocol (14 days ahead, 194 days)")
     family_legend(ax, outside=True)
     save(fig, cfg.figures / "benchmark_test_wrmsse.png")

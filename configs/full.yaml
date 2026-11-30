@@ -1,23 +1,21 @@
-# Full-run configuration (v2 = official): all 30,490 series, full validation and test windows.
-# v2 (declared BEFORE running): wider pre-declared grids for every model (each still contains the v1 best
-# value), scaling study extended to 3M rows with fresh-process memory measurement.
+# Full run configuration: all 30,490 series across validation and test windows.
 run_name: full
 data_dir: Dataset
 artifact_dir: artifacts/full        # large binaries (gitignored)
-results_dir: results/full           # metrics, tables, small JSON (versionable)
-figures_dir: reports/figures        # report figures are produced from the FULL run only
+results_dir: results/full           # metrics, tables, small JSON
+figures_dir: reports/figures        # report figures produced from the full run
 seed: 42
-horizon: 14                         # the 14-day rule (official)
-test_frac: 0.10                     # n_test = round(0.10 * D) (official)
-val_days: null                      # null -> same length as the test window (our choice)
-series_subset: null                 # null -> all series; int -> seeded random subset (smoke only)
+horizon: 14                         # 14 day forecast horizon
+test_frac: 0.10                     # n_test = round(0.10 * D)
+val_days: null                      # null -> same length as the test window
+series_subset: null                 # null -> all series; int -> seeded subset (smoke only)
 
 training:
   window_days: 730                  # training targets drawn from the 2 years before the cutoff
   n_rows: 300000                    # seeded random sample of (series, day) rows
   # evaluation is NEVER subsampled: every eligible validation/test row is scored
 
-cost:                               # official NSC costs (problem statement §7.2), same for every team
+cost:                               # Normalized Stocking Cost (NSC) weights
   c_u: 2.0                          # cost per unit of unmet demand (lost sale)
   c_o: 1.0                          # cost per unit of excess stock
   sensitivity_ratios: [0.5, 1.0, 2.0, 4.0, 9.0]   # c_u / c_o values for the sensitivity table
@@ -25,9 +23,7 @@ cost:                               # official NSC costs (problem statement §7.
 policy:
   k_grid: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5]
 
-# Pre-declared hyperparameter grids. Every grid contains the v1 choice, plus values on the far side of
-# every v1 choice that sat at a grid edge. Budgets: cheap models get more configs, the single-threaded
-# sklearn Gradient Boosting gets 4 (each fit takes minutes).
+# Hyperparameter search grids evaluated on the validation window.
 models:
   decision_tree:
     grid: {max_depth: [8, 12, 16, 20], min_samples_leaf: [50, 200, 500]}

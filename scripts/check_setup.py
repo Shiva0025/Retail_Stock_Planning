@@ -54,7 +54,7 @@ else:
          "install Python 3.14 from https://www.python.org/downloads/ and recreate the environment")
 if sys.prefix == sys.base_prefix:
     fail("you are not using the project's virtual environment",
-         "activate it first (README, step 'Create the Python environment'), then run this check again")
+         "activate it first (README, section 'Create the Python environment'), then run this check again")
 else:
     ok(f"virtual environment active ({sys.prefix})")
 
@@ -101,7 +101,7 @@ for name in ["sales_train_evaluation.csv", "calendar.csv", "sell_prices.csv"]:
     else:
         ok(f"Dataset/{name} (checksum matches the original)")
 
-print("\n4. Pre-trained results (needed for the app and the report without retraining)")
+print("\n4. Pretrained results (needed for the app and the report without retraining)")
 art = ROOT / "artifacts" / "full"
 key = [art / "data" / "Y.npy", art / "models" / "final" / "lightgbm.joblib",
        art / "predictions" / "test" / "lightgbm.parquet", art / "predictions" / "test_wide" / "_y.npy",
@@ -109,9 +109,9 @@ key = [art / "data" / "Y.npy", art / "models" / "final" / "lightgbm.joblib",
 if all(p.exists() for p in key):
     ok("installed (run `python scripts/get_artifacts.py --verify` for a full byte-by-byte check)")
 else:
-    fail("pre-trained results are not installed",
+    fail("pretrained results are not installed",
          "download the zip from Google Drive and run `python scripts/get_artifacts.py` (README, section "
-         "'Download the pre-trained results'), or retrain everything (README, section 'Retrain from scratch')")
+         "'Download pretrained results'), or retrain everything (README, section 'Retrain from scratch')")
 
 print("\n5. Computer resources")
 try:

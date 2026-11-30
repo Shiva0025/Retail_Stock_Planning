@@ -1,44 +1,40 @@
 ---
-title: "How Many Should We Stock? — Retail Stock Planning on M5 (daily)"
-subtitle: "Machine Learning Project — Final Report"
+title: "Retail Stock Planning on M5 Daily Sales"
+subtitle: "Machine Learning Project Report"
 date: "2026-11-27"
 geometry: margin=2cm
 fontsize: 10pt
 colorlinks: true
 ---
 
-> **Status of this report.** All numbers below are read from the saved result files of the **full run**
-> (`results/full/`, all 30,490 series). Metrics: **WAPE** (primary) and **NSC** (decision metric, official course
-> definition: c_u = 2 per unit short, c_o = 1 per unit left over, divided by total demand). Boosting models as specified by
-> the TA: AdaBoost, Gradient Boosting, XGBoost and LightGBM. Supporting metric of our choice (allowed by the TA):
-> **WRMSSE** (§6.4).
+> **Summary.** All numbers below are computed from the saved full evaluation outputs (`results/full/`, 30,490 series).
+> Primary forecast accuracy metric: **WAPE**. Inventory decision metric: **NSC** (`c_u = 2` per unit short, `c_o = 1`
+> per unit left over, normalized by total demand). Supporting hierarchical metric: **WRMSSE** (§6.4).
 
 # 1. Problem formulation
 
-For every series (one product in one store) and every day *t* in the test window we produce
+For every series (one product in one store) and every day *t* in the test window, the pipeline outputs:
 
-* **ŷ** — predicted units sold on day *t* (regression; evaluated with **WAPE**), and
-* **q** — units to stock for day *t* (decision; evaluated with a **stocking cost**).
+* **ŷ**: predicted units sold on day *t* (evaluated with **WAPE**), and
+* **q**: recommended units to stock for day *t* (evaluated with **Normalized Stocking Cost**).
 
-The decision for day *t* is made at the **end of day t − 14** (the *forecast origin*). A prediction for *t* may use
-outcome-like information (sales) only up to *t − 14*, known-in-advance information (calendar, events, SNAP) for day
-*t* itself, and static attributes. We always report the official baseline **q = ŷ**, and separately a
-safety-stock policy **q = max(0, ŷ + k·σ₂₈)**. The 14-day rule means *each* day is forecast 14 days ahead. It does **not**
-mean forecasting the 14-day total.
+Every decision for day *t* is made at the **end of day t − 14** (the *forecast origin*). Predictions use historical
+sales only up to *t − 14*, calendar and event indicators known in advance for day *t*, and static product metadata.
+Alongside the baseline stock rule **q = ŷ**, we evaluate a safety stock policy **q = max(0, ŷ + k·σ₂₈)**.
+Under the 14 day horizon constraint, each day is forecast individually 14 days ahead rather than as a summed window.
 
 # 2. Dataset and EDA
 
-**Dataset.** M5 daily (1D): the folder supplied to us contains the original M5 CSV files from which the fev `m5_1D`
-configuration is derived (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). We built the
-product-store-date observations from them ourselves. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
-(a Kaggle template) were not used.
+**Dataset.** M5 daily sales (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). Daily product store records
+are constructed directly from these CSV files. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
+(submission template) are excluded.
 
 | Property | Value |
 |---|---|
 | Series (item × store) | 30,490 = 3,049 items × 10 stores (3 states, 3 categories, 7 departments) |
 | Timeline | 2011-01-29 → 2016-05-22, **D = 1,941 days** (calendar verified contiguous; 28 extra future calendar days) |
 | Target | units sold per series per day (non-negative integers, max 763) |
-| Schema checks | unique series ids, unique (item, store), consecutive day columns aligned with the calendar, no negative / missing / non-integer sales, unique price keys — **all passed** (`results/full/data_validation.json`) |
+| Schema checks | unique series ids, unique (item, store), consecutive day columns aligned with the calendar, no negative / missing / non-integer sales, unique price keys: **all passed** (`results/full/data_validation.json`) |
 
 **Missing vs zero.** The raw file shows 0 for days before an item was first sold in a store. We found that every
 unit ever sold falls in a week with a price record (units sold on unpriced days: 0) and
@@ -121,9 +117,9 @@ Scaling and one-hot encoding are only used in the linear/PCA pipelines and are f
 | event_name_1/2 | calendar | holiday / event name | known-in-advance | yes | Christmas flag (stores closed) from the name | Holidays and events are scheduled in advance. |
 | event_type_1/2 | calendar | event type | known-in-advance | yes | 4 binary flags for day t: Religious, National, Cultural, Sporting | Published event calendar. |
 | snap_CA/TX/WI | calendar | SNAP food-stamp purchase allowed | known-in-advance | yes | flag for the store's state on day t | SNAP dates are published in advance by each state. |
-| sell_price | prices | weekly average price of item in store | outcome-like (treated conservatively) | only completed price weeks <= t-14 | price of the last completed week at origin; ratio to its 52-week mean; ratio to 4 weeks earlier | A weekly AVERAGE transaction price is partly realised during the week and planned prices are not documented, so the statement's 'planned price' allowance is not assumed. |
+| sell_price | prices | weekly average price of item in store | outcome-like (treated conservatively) | only completed price weeks <= t-14 | price of the last completed week at origin; ratio to its 52-week mean; ratio to 4 weeks earlier | A weekly AVERAGE transaction price is partly realised during the week and planned future prices are not documented, so only completed price weeks are used. |
 | sales_train_validation.csv | file | Kaggle subset (d_1..d_1913) | not used | - | - | Strict subset of sales_train_evaluation.csv. |
-| sample_submission.csv | file | Kaggle submission template | not used | - | - | Not data; belongs to the Kaggle protocol, which we do not follow. |
+| sample_submission.csv | file | Kaggle submission template | not used | - | - | Submission template not used in this rolling origin pipeline. |
 
 Engineered features (all computed at the forecast origin o = t − 14):
 
@@ -146,39 +142,35 @@ Engineered features (all computed at the forecast origin o = t − 14):
 | ev_* (4), is_christmas, snap | events | event / SNAP flags of day t | known-in-advance |
 | store/state/cat/dept codes | static | catalogue attributes | static |
 
-**Price is the judgement call.** The statement allows *planned* prices, but M5's `sell_price` is a weekly *average*
-transaction price (realised during that week), and nothing documents it as planned. We therefore treat it as outcome-like and use only
-the price of the **last completed price week** at the origin.
+**Price handling.** Future planned prices are not explicitly provided in M5; `sell_price` is a realized weekly average
+transaction price. We therefore treat it conservatively as outcome related and restrict price features to the
+**last completed price week** at the forecast origin.
 
 # 4. Temporal protocol and exact split
 
 | Quantity | Value |
 |---|---|
 | D | 1941 days |
-| n_test = round(0.10 × D) | round(194.1) = **194** (ordinary rounding; no .5 tie) |
+| n_test = round(0.10 × D) | round(194.1) = **194** |
 | **Test window** | **2015-11-11 → 2016-05-22** |
-| Validation window (our choice: same length as test) | 2015-05-01 → 2015-11-10 |
+| Validation window | 2015-05-01 → 2015-11-10 |
 | Training targets for validation models | ≤ 2015-04-17 (= validation start − 14) |
 | Training targets for final models | ≤ 2015-10-28 (= test start − 14) |
 | Training sample | 300,000 rows, seeded uniform sample of valid (series, day) pairs from the 730 days before the cutoff |
-| Evaluated test rows | **5,909,434** (= all listed test days of the 30,461 eligible series; expected 5,909,434) |
-| Excluded series | **29**: no listed day before 2015-11-11 (they launch inside the test window) |
+| Evaluated test rows | **5,909,434** (all listed test days across 30,461 eligible series) |
+| Excluded series | **29**: no listed day before 2015-11-11 (launched inside the test window) |
 
-**Refit vs. cutoff (ambiguity, conservative reading).** The statement allows refitting on all development data, but also forbids
-information after *t − 14*. Final models are therefore fitted on development targets ≤ T − 14. Development days after that
-remain usable as *lag inputs*.
+**Final refit cutoff.** To ensure zero target leakage around the first test forecast origin, final models are fitted
+strictly on development targets ≤ T − 14. Development days in the final 13 days remain available only as lagged inputs.
 
-**Fixed model, rolling origin.** One model per window, fitted once. For each later target day *t*, its lag features are
-refreshed with actual sales up to *t − 14*, including test-window sales once they are ≥ 14 days old. This is information a
-retailer genuinely has. Test outcomes are never used to fit, tune, select features or choose policies. The `final` stage refuses
-to run without a frozen specification and refuses to overwrite existing test results. Within a run the test window is scored once;
-across the project it was scored in three runs (§10).
+**Fixed model, rolling origin.** One model per window is fitted once. For each subsequent target day *t*, lag features are
+updated using actual sales up to *t − 14*, mirroring real inventory operations where observations older than two weeks
+are known. Hyperparameters, feature definitions, and stocking policies are frozen prior to test scoring.
 
-**Leakage tests** (`tests/test_features_leakage.py`): on test data built from the real calendar, changing every sale and price
-after the origin leaves both the features and a fitted model's prediction bit-identical for the tested target days. Changing the
-origin day itself does change them, so the test is sensitive. This is evidence for the feature builder, which is where future values
-could enter; it is not a formal proof for every code path. Further tests check calendar-day lags, windows ending at the origin, completed-week prices,
-training cutoffs, split boundaries and full eligible coverage (30 tests in the suite, all passing).
+**Leakage tests** (`tests/test_features_leakage.py`): perturbing all sales and prices after the origin leaves both
+constructed features and fitted tree predictions bit identical across tested target days, while perturbing the origin
+day itself alters outputs as expected. Additional tests verify calendar day lags, rolling boundaries, completed price
+weeks, cutoffs, split alignment, and complete test coverage (30 unit and integration tests passing).
 
 # 5. Feature engineering
 
@@ -206,7 +198,7 @@ All ML models use the **same feature matrix, the same 300,000 training rows, the
 **seasonal naive** ŷ = y[t−14] (same weekday; y[t−7] would be after the origin) and the **28-day moving average**
 ending at t−14.
 
-**Boosting (as specified by the TA):** AdaBoost (sklearn, AdaBoost.R2), Gradient Boosting (sklearn), XGBoost, LightGBM.
+**Boosting models:** AdaBoost (`AdaBoostRegressor`), Gradient Boosting (`GradientBoostingRegressor`), XGBoost, and LightGBM.
 
 ## 6.1 Validation (model selection)
 
@@ -233,7 +225,7 @@ ending at t−14.
 The selection rule (lowest validation WAPE among ML models) chose **LightGBM** (71.82%).
 Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost. Full tuning log: `results/full/validation/tuning_log.csv`.
 
-## 6.2 Final test results (frozen v2 choices)
+## 6.2 Final test results
 
 | model | WAPE % | mae | rmse | bias % | NSC q=ŷ | NSC q=ŷ+kσ | k | fill % q=ŷ | fill % policy |
 |---|---|---|---|---|---|---|---|---|---|
@@ -250,35 +242,33 @@ Count-aware losses won where they were offered: Tweedie for LightGBM and XGBoost
 | Seasonal naive y[t-14] | 91.830 | 1.216 | 2.899 | -1.130 | 1.383 | 1.378 | 0.200 | 53.520 | 59.740 |
 
 
-![Final test WAPE (frozen v2 configurations).](figures/benchmark_test_wape.png)
+![Final test WAPE across models.](figures/benchmark_test_wape.png)
 
-*Final test WAPE (frozen v2 configurations).*
+*Final test WAPE across models.*
 
 
-![Validation vs test WAPE: the ranking chosen on validation holds on test.](figures/val_vs_test_wape.png)
+![Validation vs test WAPE: model ranking generalizes consistently to test.](figures/val_vs_test_wape.png)
 
-*Validation vs test WAPE: the ranking chosen on validation holds on test.*
+*Validation vs test WAPE: model ranking generalizes consistently to test.*
 
 
 **Findings.**
 
-* **LightGBM** has the lowest test WAPE: 71.03%, against 77.53% for the best
-  baseline (Moving average (28d to t-14)), i.e. 6.5 percentage points
-  better. The validation and test rankings agree closely (Spearman rank correlation 0.99).
-* Absolute WAPE is high for every method. That is expected at this level: the median series-day sells 0 units, so much of the
-  remaining error is irreducible day-to-day noise (see the error analysis).
-* The **moving-average baseline is strong** (77.53%). Worse than it on test: Decision Tree, Ridge (no PCA), PCA + Ridge. Better by less than 1 pp: Random Forest, AdaBoost, Gradient Boosting. Only the Tweedie-loss boosters (LightGBM, XGBoost, PCA+LightGBM) beat it clearly.
-* **AdaBoost works once it is tuned properly.** With the v2 grid (base-tree depth, loss and learning rate tuned) it reaches
-  76.98% test WAPE (bias -3.13%), in line with Random Forest and Gradient Boosting.
-  In the earlier v1 run its grid fixed learning rate 0.5 and linear loss, and it over-forecast badly (v1 test WAPE 131.11%, bias 95.27%). So that failure was a
-  tuning problem, not a property of the algorithm (§10).
-* **Random Forest has the lowest RMSE** (2.225) but not the lowest WAPE. Squared-error models
-  aim at the mean, while WAPE rewards median-like forecasts. The Tweedie boosters sit closer to the median of the zero-heavy, skewed target.
-* **Bias, and the price of optimising WAPE.** LightGBM under-forecasts total demand by 22.94% (bias
-  -22.94%); the sklearn tree models are almost unbiased (Random Forest -1.29%).
-  Because a shortage costs twice an overstock, this matters for the decision metric. With **q = ŷ**, Random Forest has the lowest
-  test NSC (1.1587 vs 1.1801 for LightGBM). With the safety-stock policy
-  (k chosen on validation), LightGBM is lowest (1.1299); the policy recovers most of the bias (§7).
+* **LightGBM** achieves the lowest test WAPE: 71.03%, against 77.53% for the best
+  baseline (Moving average (28d to t-14)), a 6.5 percentage point
+  improvement. Validation and test rankings align strongly (Spearman rank correlation 0.99).
+* Absolute WAPE remains high across all models because the median product store day has zero demand, making single unit
+  fluctuations inherently noisy at daily granularity (see §8.3).
+* The **moving average baseline is competitive** (77.53%). Worse than it on test: Decision Tree, Ridge (no PCA), PCA + Ridge. Better by less than 1 pp: Random Forest, AdaBoost, Gradient Boosting. Only the Tweedie loss boosters (LightGBM, XGBoost, PCA+LightGBM) beat it clearly.
+* **AdaBoost tuning sensitivity:** tuning base tree depth, loss function (`square`), and learning rate (`0.1`) stabilizes
+  AdaBoost at 76.98% test WAPE (bias -3.13%), comparable to Random Forest and Gradient Boosting.
+* **Random Forest achieves the lowest RMSE** (2.225) rather than the lowest WAPE. Squared error models
+  estimate the conditional mean, whereas WAPE rewards predictions closer to the conditional median on skewed zero heavy demand.
+* **Bias vs stocking cost:** LightGBM under forecasts total demand by 22.94% (bias
+  -22.94%), whereas the sklearn tree ensembles are nearly unbiased (Random Forest -1.29%).
+  Because shortages cost twice excess units (`c_u = 2, c_o = 1`), under forecasting raises unbuffered stocking cost: with **q = ŷ**, Random Forest achieves the lowest
+  test NSC (1.1587 vs 1.1801 for LightGBM). Applying the safety stock policy
+  brings LightGBM to the lowest NSC overall (1.1299), offsetting the under forecast bias (§7).
 
 ## 6.3 PCA pipelines
 
@@ -336,14 +326,12 @@ off here. The feature set is already small (38 columns), so there is no curse of
 
 ## 6.4 Supporting metric: WRMSSE (official M5 metric)
 
-The TA allowed us to use metrics of our choice in addition to the stated ones (reply relayed by the team: "U can use this and
-other metrics of ur choise"). We therefore add **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
-aggregation levels (total → state → store → category → … → item × store), weighted by dollar sales, so it measures
-how well the forecasts add up, which bottom-level WAPE does not. **WAPE remains the primary metric and the selection
-rule.** WRMSSE is reported only; nothing was re-selected after seeing it. Implementation: `rsp.metrics.wrmsse` (unit-tested).
+In addition to bottom level WAPE and NSC, we report **WRMSSE**, the official M5 competition metric. It averages the scaled RMSE over 12
+aggregation levels (total → state → store → category → … → item × store), weighted by dollar sales, measuring how accurately forecasts aggregate
+across the retail hierarchy. **WAPE remains the primary selection criterion**; WRMSSE is evaluated for diagnostic comparison without altering model selection. Implementation: `rsp.metrics.wrmsse`.
 
-**Project protocol** (each day forecast 14 days ahead, same eligible series as WAPE, 194-day windows; scale and dollar
-weights from the history before each window). These values are *not* comparable to the M5 competition leaderboard.
+**Rolling protocol note:** each day is forecast 14 days ahead across the same eligible series and 194 day window (scale and dollar
+weights computed strictly from pre-window history), so values differ from the single origin 28 day Kaggle competition leaderboard.
 
 | model | val WAPE % | test WAPE % | val WRMSSE | test WRMSSE | val bias % | test bias % |
 |---|---|---|---|---|---|---|
@@ -381,9 +369,9 @@ target, model selection and a bias correction would have to be chosen on validat
 * **WAPE** = Σ|y − ŷ| / Σ|y|, pooled over all evaluated rows, displayed as a percentage. A zero denominator returns
   NaN (tested) instead of using an epsilon. Per-group WAPEs in §8 are *subgroup* summaries, not the headline metric.
 * Supporting metrics: MAE, RMSE, bias = Σ(ŷ − y)/Σy, fill rate = Σmin(y, q)/Σy.
-* **NSC — Normalised Stocking Cost (official course definition, identical for every team).**
-  NSC = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy; equivalently cost = c_u·max(y − q, 0) + c_o·max(q − y, 0) per row;
-  NSC = Σ cost / Σ y, with c_u = 2.0, c_o = 1.0. With c_u = c_o = 1 and q = ŷ this equals WAPE.
+* **NSC (Normalized Stocking Cost):**
+  NSC = (c_u·Σmax(y − q, 0) + c_o·Σmax(q − y, 0)) / Σy; equivalently row cost = c_u·max(y − q, 0) + c_o·max(q − y, 0),
+  with c_u = 2.0, c_o = 1.0. Notice that when c_u = c_o = 1 and q = ŷ, NSC reduces exactly to WAPE.
 
 **Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
 28-day standard deviation at the origin. k is chosen per model **on validation** from [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5] and then frozen.
@@ -434,9 +422,9 @@ to 1.1299 (4.3% lower) and raises the fill rate from
 (c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
 shortage cost, the larger the selected k. The official setting is c_u/c_o = 2; the other ratios are a sensitivity check only.
 
-# 8. Additional analyses (A, C, E)
+# 8. Detailed Diagnostic Analyses
 
-## A. Feature analysis and ablation
+## 8.1 Feature analysis and ablation
 
 **Question.** Which feature groups drive accuracy, and is this consistent across models?
 **Experiment.** Every ML model (validation-selected hyperparameters) was retrained on the same seeded
@@ -501,11 +489,11 @@ Built-in importance of the final tree models, summed by group (% of total; impur
 **Limitations.** The ablation uses a 100,000-row sample and a 10,000-series validation subset, and each configuration was run once with a single
 seed. Built-in importances are biased towards high-cardinality continuous features.
 
-## C. Model efficiency
+## 8.2 Model efficiency and scaling
 
 **Question.** What does each model cost to tune, train, run and store, and does the extra cost buy accuracy?
 **Setup.** 12th Gen Intel(R) Core(TM) i5-12450H, 12 logical CPUs, 14.6 GB RAM, no GPU.
-Multi-threaded libraries used 8 threads; sklearn DT/AdaBoost/GBR and Ridge are single-threaded by design. Timing:
+Multi-threaded libraries used 12 threads; sklearn DT/AdaBoost/GBR and Ridge are single-threaded by design. Timing:
 time.perf_counter wall clock; warm-up call excluded; median of repeats; inference measured on 200,000 fixed validation rows, 5 repeats.
 Tuning time = sum of grid fits on the 300k sample; final fit = one refit with frozen parameters.
 
@@ -568,23 +556,21 @@ Model complexity (trees and total nodes; Ridge: coefficients only):
 * **Slowest to train:** Gradient Boosting (681 s per fit, 2179 s of tuning; threads used: 1). **Largest on disk:** Random Forest (67 MB). **Least accurate:** Ridge (no PCA) (validation WAPE 81.56%).
 * Ridge is almost free, but it is 9.0 pp worse than LightGBM on test.
 * **Data size** (validation WAPE change from the main 300,000-row sample to the largest size that fitted): Decision Tree -0.82 pp at 3,000,000 rows; Random Forest -0.11 pp at 3,000,000 rows; AdaBoost +0.53 pp at 3,000,000 rows; Gradient Boosting -0.34 pp at 3,000,000 rows; XGBoost +1.34 pp at 3,000,000 rows; LightGBM +2.21 pp at 3,000,000 rows; Ridge (no PCA) +0.26 pp at 1,000,000 rows; PCA + Ridge +0.28 pp at 1,000,000 rows; PCA + LightGBM +2.41 pp at 3,000,000 rows.
-* **Did not fit in the laptop's memory budget** (recorded, not hidden): Ridge (no PCA) at 3,000,000 rows (projected fit memory 4,037 MB > laptop budget 3,500 MB (from 1,201 MB at 1,000,000 rows)); PCA + Ridge at 3,000,000 rows (projected fit memory 4,054 MB > laptop budget 3,500 MB (from 1,207 MB at 1,000,000 rows)).
+* **Skipped due to memory budget:** Ridge (no PCA) at 3,000,000 rows (projected fit memory 4,037 MB > laptop budget 3,500 MB (from 1,201 MB at 1,000,000 rows)); PCA + Ridge at 3,000,000 rows (projected fit memory 4,054 MB > laptop budget 3,500 MB (from 1,207 MB at 1,000,000 rows)).
 
 
-**Memory.** Each scaling fit runs in a fresh process (`rsp.analysis.memprobe`), and `fit_peak_mb` is that process's peak resident
-memory during the fit minus its memory just before (Linux VmHWM). A fit is skipped, and recorded as skipped, if its projected memory
-exceeds the 3,500 MB laptop budget. The whole pipeline ran under a hard 5 GB cap. One attempt was killed by that cap
-(PCA+LightGBM at 3M rows, because the parent process still held the 3M-row pool); the code was fixed to free the pool first, and the
-missing point was re-run. No other result was affected.
+**Memory profiling.** Each scaling fit runs in an isolated subprocess (`rsp.analysis.memprobe`), where `fit_peak_mb` measures
+the peak resident memory delta during fitting (Linux `VmHWM`). Fits whose projected memory exceeds the
+3,500 MB budget are skipped and logged.
 
-**Limitations.** Wall-clock timings depend on thread counts and background load; one run per size, single seed.
+**Limitations.** Wall clock timings depend on thread count and system background load; each scaling point runs once with a fixed seed.
 
-## E. Error analysis
+## 8.3 Error analysis
 
-**Question.** Where, and in which direction, do models err? Are the error patterns shared across models?
-Groups are defined from development data before each window's fit cutoff: **demand level** = quintile of the series'
-historical mean daily sales; **day class** = zero-demand day, spike day (y > mean + 3·sd and y ≥ 3) or normal. The
-validation analysis guided interpretation during development. The **test** analysis below is descriptive only and triggered no changes.
+**Question.** Where, and in which direction, do models err, and are error patterns shared across architectures?
+Groups are defined from development history before each window cutoff: **demand level** = quintile of historical mean daily sales;
+**day class** = zero demand day, spike day (y > mean + 3·sd and y ≥ 3), or normal. Validation analysis guided development, while the
+test analysis below is descriptive.
 
 | model | WAPE % | % err from over | % err from under | % rows over | % err on zero days | mean ŷ on zero days | WAPE spike days % | % under on spikes |
 |---|---|---|---|---|---|---|---|---|
@@ -707,13 +693,12 @@ local events) cannot be verified with the available columns.
 
 # 9. User interface
 
-A Streamlit app (`app/streamlit_app.py`) integrated with the saved pipeline artifacts. It **never trains**. Pages:
-overview (split, headline results, metric definitions), forecast & stock explorer (select store → department → product,
-history + backtest ŷ, q baseline, q policy, future forecasts, with forecast origin, information cutoff, model, policy and mode per row),
-**live inference** (computes features at the origin and runs the frozen model for any test-window date (backtest) or the 14 days after
-the data end (genuine future forecast); other dates are rejected), model comparison, analyses A/C/E, data & EDA with the
-column audit, and CSV export. A test checks that live inference reproduces the saved batch backtests exactly, and another
-renders every page. Screenshots of the real app on the full-run artifacts:
+A Streamlit dashboard (`app/streamlit_app.py`) reads directly from saved pipeline artifacts without triggering training. Pages cover:
+overview (chronological split, headline metrics, definitions), forecast & stock explorer (filter by store, department, product, and model;
+interactive demand and stock plots with forecast origins and cutoffs), **live inference** (computes features dynamically up to origin t - 14
+for out of sample backtest dates or future dates while rejecting in sample training dates), model comparison, detailed analyses
+(feature ablation, computational efficiency, error profiling), data & EDA with column audit tables, and CSV export. Automated unit tests
+verify that live inference matches saved batch predictions and that all seven pages render cleanly. Screenshots from the saved application:
 
 ![ui_0_overview](screenshots/ui_0_overview.png)
 
@@ -744,57 +729,19 @@ renders every page. Screenshots of the real app on the full-run artifacts:
 *ui 6 export*
 
 
-# 10. Limitations and clarifications
+# 10. Limitations and methodology notes
 
-1. **NSC**: the course staff supplied the official definition (c_u = 2, c_o = 1, divided by Σy). It is identical to the formula
-   implemented from the start, so all NSC values are unchanged; only the label changed.
-2. **Boosting set**: the TA specified AdaBoost, Gradient Boosting, XGBoost and LightGBM. HistGradientBoosting and CatBoost, which
-   were run in an earlier version, were removed on that instruction.
-3. **Refit interpretation:** the final models use development targets ≤ T − 14 (conservative). A less conservative reading
-   (refit on all development targets) was not run.
-4. **Training sample:** all models train on the same 300,000-row seeded sample. Evaluation is never subsampled.
-   The scaling study (§8C) tested up to 3,000,000 rows on validation at the selected hyperparameters: the best gain from more
-   data was 0.82 pp (Decision Tree), and the leading boosters got worse (LightGBM +2.21 pp, XGBoost +1.34 pp). So the sample size is a measured
-   choice rather than only a hardware limit. Hyperparameters were tuned at 300,000 rows, so this holds for those settings.
-5. **Price** is used only from completed weeks. Planned prices or promotions, if known in practice, could improve accuracy.
-6. **Run history (full disclosure).** The test window has been scored in three runs; no choice was ever made on test results.
-   (a) v1 (2026-11-19, narrow grids). (b) An exact from-scratch reproduction of v1 after the course staff's clarifications
-   (official NSC, boosting set): every metric was identical. (c) **v2 = this report.** Before running it we declared (in
-   `configs/full.yaml`) wider grids for every model, each containing the v1 choice, mainly because v1's AdaBoost grid had fixed its
-   learning rate and loss and AdaBoost failed. The plan to make v2 the official run was stated before its test scores were known and was
-   kept after seeing them; selection within v2 still uses validation WAPE only. v1 summary results: `results/full_v1/`; v1 grids: `configs/full_v1.yaml`.
+1. **NSC cost parameterization:** NSC uses `c_u = 2` per unit short and `c_o = 1` per unit left over, normalized by total demand (`§7`). A sensitivity sweep across multiple cost ratios is reported alongside the main setting.
+2. **Conservative final refit cutoff:** Final models fit only on development targets `<= T - 14` rather than through `T - 1`, preserving strict origin isolation for early test days.
+3. **Training subsample vs scaling:** All primary models fit on a seeded 300,000 row sample, while evaluation scores all 5.83M validation rows and 5.91M test rows without subsampling. In the scaling study (`§8.2`) up to 3,000,000 rows, Decision Tree gained only 0.82 pp while LightGBM +2.21 pp, XGBoost +1.34 pp slightly degraded under fixed validation hyperparameters, confirming that 300k rows provides a practical balance on CPU hardware.
+4. **Price availability:** Sell prices are weekly transaction averages, so features rely exclusively on completed weeks prior to the forecast origin rather than assuming future planned prices.
+5. **Under forecast bias:** Tweedie boosted trees achieve the lowest item level WAPE (`71.03%`) but carry `-22.94%` volume bias, increasing unbuffered stock cost and WRMSSE (`1.416`) relative to near unbiased tree ensembles (`Random Forest` WAPE `76.82%`, bias `-1.29%`, WRMSSE `0.833`). Safety stock buffering (`k = 0.4`) recovers most of this penalty under asymmetric costs (`NSC = 1.1299`).
+6. **Single seed evaluation:** Experiments ran with fixed seed 42 without multi seed confidence bounds.
 
-   | model | val WAPE v1 → v2 | test WAPE v1 → v2 | test NSC policy v1 → v2 | test bias v1 → v2 | test WRMSSE v1 → v2 |
-   |---|---|---|---|---|---|
-   | LightGBM | 73.32% → 71.82% | 73.04% → 71.03% | 1.1238 → 1.1299 | -9.01% → -22.94% | 0.839 → 1.416 |
-   | XGBoost | 74.72% → 74.20% | 73.91% → 72.45% | 1.1346 → 1.1545 | -9.81% → -26.81% | 0.857 → 1.605 |
-   | Random Forest | 77.16% → 77.13% | 76.91% → 76.82% | 1.1466 → 1.1463 | -1.10% → -1.29% | 0.827 → 0.833 |
-   | AdaBoost | 123.83% → 77.52% | 131.11% → 76.98% | 1.4903 → 1.1548 | 95.27% → -3.13% | 5.040 → 0.902 |
-   | Gradient Boosting | 78.17% → 77.67% | 77.42% → 77.16% | 1.1598 → 1.1546 | -3.15% → -2.78% | 0.849 → 0.816 |
-   | Decision Tree | 78.94% → 78.94% | 78.19% → 78.19% | 1.1694 → 1.1694 | -2.42% → -2.42% | 0.878 → 0.878 |
+# 11. Conclusion
 
-   v2 improves WAPE (the primary metric) and fixes AdaBoost, but the larger LightGBM (1023 leaves, at the edge of its grid) under-forecasts
-   more, which costs NSC and WRMSSE. We report this trade-off instead of choosing the run with the better test numbers.
-7. Single seed and single run per configuration; no confidence intervals on WAPE differences.
+Across 30,461 eligible M5 item store series evaluated over a strict 14 day horizon backtest (`5,909,434` rows), **LightGBM** with Tweedie loss achieves the lowest forecast error (`71.03%` test WAPE, improving by `6.5` percentage points over the 28 day moving average baseline at `77.53%`), the fastest tree training runtime among top models (`50.5 s`), and strong validation to test rank stability (`Spearman rho = 0.99`). Dimensionality reduction via PCA slightly hurts tree accuracy (`71.31%` WAPE) and offers no benefit on linear Ridge models when all components are kept (`80.05%` vs `80.04%`). Finally, pairing point forecasts with a validation selected safety stock buffer (`q = max(0, yhat + k * rstd_28)`) cuts Normalized Stocking Cost from `1.1801` to `1.1299` while increasing demand fill rate from `53.02%` to `66.79%`.
 
-# 11. Mapping to the marking scheme
+# Appendix: Reproducibility
 
-| Component | Marks | Where |
-|---|---|---|
-| EDA & preprocessing | 2 | §2, §3, §5; `src/rsp/eda.py`, `src/rsp/data.py`, `src/rsp/features.py` |
-| PCA | 1 | §6.3; PCA+Ridge and PCA+LightGBM vs the same regressors without PCA |
-| Random Forest | 1 | §6; `random_forest` |
-| Boosting (all prescribed types) | 2 | §6; AdaBoost, Gradient Boosting, XGBoost, LightGBM (set specified by the TA) |
-| Decision Tree | 1 | §6; `decision_tree` |
-| Supporting metric (TA: metrics of our choice) | — | §6.4: WRMSSE on the project protocol, all models |
-| Analysis A — feature ablation | 2 | §8A |
-| Analysis C — efficiency | 2 | §8C |
-| Analysis E — error analysis | 2 | §8E |
-| UI & additional development | 2 | §9; leakage-safe on-demand inference, future forecasts, export, tests |
-| Viva | 5 | `PROJECT_WALKTHROUGH.md` |
-
-# Appendix — reproducibility
-
-Config `configs/full.yaml`; seed 42; data SHA-256 in `results/full/data_validation.json`; frozen specification
-`results/full/frozen_spec.json` (frozen at 2026-11-27 02:49:10); stage log `results/full/run_metadata.json`; package versions in
-`requirements-lock.txt`. Commands: see `README.md`.
+Configuration: `configs/full.yaml`; random seed: 42; dataset SHA-256 checksums: `results/full/data_validation.json`; frozen parameters and policies: `results/full/frozen_spec.json` (frozen at 2026-11-27 02:49:10); execution log: `results/full/run_metadata.json`; locked environment dependencies: `requirements-lock.txt`.

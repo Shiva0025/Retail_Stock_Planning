@@ -6,8 +6,8 @@ Returned as a ratio; reports display it as a percentage (x100).
 If sum|y| == 0 the metric is undefined: we return NaN (and callers report it) instead of adding
 an epsilon that would silently produce a huge, meaningless number.
 
-NSC (decision metric) — official course definition, supplied by the course staff (§7.2):
-NSC = (c_u * sum max(y - q, 0) + c_o * sum max(q - y, 0)) / sum y with c_u = 2, c_o = 1 for every team.
+NSC (Normalized Stocking Cost, decision metric):
+NSC = (c_u * sum max(y - q, 0) + c_o * sum max(q - y, 0)) / sum y with c_u = 2, c_o = 1.
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def over_under_split(y, yhat) -> dict:
 
 
 def nsc(y, q, c_u: float = 2.0, c_o: float = 1.0) -> float:
-    """Normalised Stocking Cost — the OFFICIAL course definition (problem statement §7.2):
+    """Normalized Stocking Cost (NSC):
 
         NSC = ( c_u * sum max(y - q, 0)  +  c_o * sum max(q - y, 0) ) / sum y,   c_u = 2, c_o = 1
 
@@ -86,7 +86,7 @@ def summarize(y, yhat, q=None, c_u=2.0, c_o=1.0) -> dict:
 
 
 def grouped_wape(df: pd.DataFrame, by, y="y", yhat="y_hat") -> pd.DataFrame:
-    """Per-group pooled WAPE (a *subgroup* summary — distinct from the overall pooled WAPE)."""
+    """Per-group pooled WAPE (a subgroup summary, distinct from the overall pooled WAPE)."""
     g = df.assign(_ae=(df[y] - df[yhat]).abs(), _e=df[yhat] - df[y]).groupby(by, observed=True)
     out = g.agg(n_rows=(y, "size"), sum_actual=(y, "sum"), sum_abs_err=("_ae", "sum"), sum_err=("_e", "sum"))
     out["wape"] = np.where(out["sum_actual"] > 0, out["sum_abs_err"] / out["sum_actual"].where(out["sum_actual"] > 0), np.nan)
