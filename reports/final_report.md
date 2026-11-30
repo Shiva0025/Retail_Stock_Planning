@@ -1,6 +1,9 @@
 ---
 title: "Retail Stock Planning on M5 Daily Sales"
-subtitle: "Machine Learning Project Report"
+subtitle: "Machine Learning Project Report | Problem ID: PID 3 | Team: WhatsUp"
+problem_id: "PID 3"
+team_name: "WhatsUp"
+team_members: "Tatwik Sai Molleti (BT2024200), Farhan Mohammed (BT2024140), Shiva Reddy Madire (BT2024218), Saketh (BT2024085), Rohith Sai Kandhagatla (IMT2024042)"
 date: "2026-11-27"
 geometry: margin=2cm
 fontsize: 10pt
@@ -10,6 +13,21 @@ colorlinks: true
 > **Summary.** All numbers below are computed from the saved full evaluation outputs (`results/full/`, 30,490 series).
 > Primary forecast accuracy metric: **WAPE**. Inventory decision metric: **NSC** (`c_u = 2` per unit short, `c_o = 1`
 > per unit left over, normalized by total demand). Supporting hierarchical metric: **WRMSSE** (§6.4).
+
+# Team Details and Project Links
+
+* **Problem ID:** PID 3
+* **Team Name:** WhatsUp
+* **Team Members:** Tatwik Sai Molleti (`BT2024200`), Farhan Mohammed (`BT2024140`), Shiva Reddy Madire (`BT2024218`), Saketh (`BT2024085`), Rohith Sai Kandhagatla (`IMT2024042`)
+
+| Resource | Details / Link |
+|---|---|
+| GitHub Repository | [https://github.com/Shiva0025/Retail_Stock_Planning](https://github.com/Shiva0025/Retail_Stock_Planning) |
+| Interactive Dashboard Source | [app/streamlit_app.py](https://github.com/Shiva0025/Retail_Stock_Planning/blob/main/app/streamlit_app.py) (local Streamlit app via `streamlit run app/streamlit_app.py`, no web deployment) |
+| Dataset Source (Kaggle M5) | [https://www.kaggle.com/competitions/m5-forecasting-accuracy/data](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data) |
+| Reference Benchmark Catalog | [https://huggingface.co/datasets/autogluon/fev_datasets](https://huggingface.co/datasets/autogluon/fev_datasets) |
+| Pretrained Artifacts (Folder) | [Google Drive Folder](https://drive.google.com/drive/folders/1Q0lyBo_yADIjGhJqh9_NL-J21Fpuumkc?usp=sharing) |
+| Pretrained Bundles (`artifact_links.json`) | [Core bundle zip](https://drive.google.com/file/d/1pQpkVGyIyxVKjWOMxyr4WjFCYQmXqv9Y/view?usp=sharing), [Features bundle zip](https://drive.google.com/file/d/1qm-wiQx4S4cpKXUBh7mS1HNE0qi6A9U8/view?usp=sharing) |
 
 # 1. Problem formulation
 
@@ -25,9 +43,7 @@ Under the 14 day horizon constraint, each day is forecast individually 14 days a
 
 # 2. Dataset and EDA
 
-**Dataset.** M5 daily sales (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). Daily product store records
-are constructed directly from these CSV files. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
-(submission template) are excluded.
+**Dataset (1D daily granularity).** One daily dataset (Walmart M5 daily sales: `sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`) was chosen. Rather than using an external packaged copy from [Hugging Face fev_datasets](https://huggingface.co/datasets/autogluon/fev_datasets), daily records are loaded directly from the official [Kaggle M5 Forecasting Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data) CSV files so that item and store hierarchy, scheduled calendar events, state SNAP eligibility, and weekly prices are preserved cleanly for the 14 day audit. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv` (submission template) are excluded.
 
 | Property | Value |
 |---|---|
@@ -42,7 +58,7 @@ that price records have no gaps after launch (0 unpriced days after the first pr
 We therefore treat the days before the first price week as **not listed = missing** (12,299,413 cells),
 and zeros after launch as **genuine zero sales**. Missing targets are never filled with zero.
 
-EDA uses **development data only** (development data only: 2011-01-29 .. 2015-11-10 (1747 days)). On valid days 59.77% of
+EDA uses **development data only** (2011-01-29 .. 2015-11-10 (1747 days)). On valid days 59.77% of
 series-days have zero sales, and the mean is 1.44 units. Daily sales percentiles
 (50/75/90/99/99.9) are 0, 1, 4, 17, 53, so demand is extremely skewed and
 intermittent. Syntetos–Boylan classes: intermittent: 22,218, lumpy: 5,482, smooth: 1,895, erratic: 861, no sales: 34.
@@ -103,20 +119,27 @@ Scaling and one-hot encoding are only used in the linear/PCA pipelines and are f
 
 | column | source | meaning | type | available_for_day_t | transformation_or_lag | justification |
 |---|---|---|---|---|---|---|
-| id | sales | series key = item_store | identifier | yes | row key only | Identifies the series; not a model input. |
-| item_id | sales | product identifier (3,049 levels) | static | yes | not used as a raw feature | Identity is captured by the series' own lag/rolling features; 3,049-level codes would be arbitrary for trees. |
+| id | sales | series key = item_store | static (identifier) | yes | row key only | Identifies the series; not a model input. |
+| item_id | sales, prices | product identifier (3,049 levels) | static | yes | not used as a raw feature | Identity is captured by the series' own lag/rolling features; 3,049-level codes would be arbitrary for trees. |
 | dept_id | sales | department (7) | static | yes | integer code (trees) / one-hot (linear, PCA pipelines) | Fixed product catalogue attribute. |
 | cat_id | sales | category: FOODS, HOBBIES, HOUSEHOLD | static | yes | code / one-hot | Fixed product catalogue attribute. |
-| store_id | sales | store (10) | static | yes | code / one-hot | Location identity never changes. |
+| store_id | sales, prices | store (10) | static | yes | code / one-hot | Location identity never changes. |
 | state_id | sales | state: CA, TX, WI | static | yes | code / one-hot; selects the SNAP column | Location attribute. |
 | d_1 … d_1941 | sales | units sold per day (TARGET) | outcome-like | only days <= t-14 | lags 14,21,28,35,42,364; rolling stats on windows ending at t-14; expanding mean; zero share; days since sale | The target itself; anything on t-13..t is forbidden. |
-| date / d | calendar | calendar date and day index | known-in-advance | yes | day of week, day of month, month, ISO week, weekend flag | Calendar of a future day is known. |
-| wm_yr_wk | calendar | retail week id | known-in-advance | yes | used only to map weekly prices to days | Calendar structure. |
-| weekday / wday | calendar | weekday name / number | known-in-advance | yes | replaced by our own dow (0=Mon) | Redundant with date. |
-| month / year | calendar | month, year | known-in-advance | yes | month used; year NOT used | Year would ask trees to extrapolate to unseen values; trend is carried by recent lags. |
-| event_name_1/2 | calendar | holiday / event name | known-in-advance | yes | Christmas flag (stores closed) from the name | Holidays and events are scheduled in advance. |
-| event_type_1/2 | calendar | event type | known-in-advance | yes | 4 binary flags for day t: Religious, National, Cultural, Sporting | Published event calendar. |
-| snap_CA/TX/WI | calendar | SNAP food-stamp purchase allowed | known-in-advance | yes | flag for the store's state on day t | SNAP dates are published in advance by each state. |
+| date | calendar | calendar date (YYYY-MM-DD) | known-in-advance | yes | day of week, day of month, month, ISO week, weekend flag | Calendar of any future day is known in advance. |
+| d | calendar | day index string (d_1 .. d_1969) | known-in-advance | yes | aligns daily sales columns to calendar dates | Fixed sequential day index known in advance. |
+| wm_yr_wk | calendar, prices | retail week id | known-in-advance | yes | maps completed weekly prices to calendar days | Retail week schedule is known in advance. |
+| weekday | calendar | weekday name (Saturday .. Friday) | known-in-advance | yes | not used (replaced by numerical dow from date) | Redundant with date. |
+| wday | calendar | weekday integer (1 .. 7) | known-in-advance | yes | not used (replaced by our 0=Mon dow from date) | Redundant with date. |
+| month | calendar | calendar month (1 .. 12) | known-in-advance | yes | month feature for day t | Known calendar property of day t. |
+| year | calendar | calendar year (2011 .. 2016) | known-in-advance | yes | not used | Year would force trees to extrapolate to unseen values; trend is carried by recent lags. |
+| event_name_1 | calendar | primary holiday / event name | known-in-advance | yes | Christmas closure flag from exact event name | Holidays and major events are scheduled in advance. |
+| event_type_1 | calendar | primary event type | known-in-advance | yes | binary indicators for Religious, National, Cultural, Sporting | Published event calendar category. |
+| event_name_2 | calendar | secondary holiday / event name | known-in-advance | yes | included in Christmas flag extraction | Overlapping scheduled event name. |
+| event_type_2 | calendar | secondary event type | known-in-advance | yes | merged into the 4 binary event type flags | Overlapping event calendar category. |
+| snap_CA | calendar | California SNAP food-stamp day flag | known-in-advance | yes | selected for day t when state_id == CA | SNAP benefit schedules are published in advance by each state. |
+| snap_TX | calendar | Texas SNAP food-stamp day flag | known-in-advance | yes | selected for day t when state_id == TX | SNAP benefit schedules are published in advance by each state. |
+| snap_WI | calendar | Wisconsin SNAP food-stamp day flag | known-in-advance | yes | selected for day t when state_id == WI | SNAP benefit schedules are published in advance by each state. |
 | sell_price | prices | weekly average price of item in store | outcome-like (treated conservatively) | only completed price weeks <= t-14 | price of the last completed week at origin; ratio to its 52-week mean; ratio to 4 weeks earlier | A weekly AVERAGE transaction price is partly realised during the week and planned future prices are not documented, so only completed price weeks are used. |
 | sales_train_validation.csv | file | Kaggle subset (d_1..d_1913) | not used | - | - | Strict subset of sales_train_evaluation.csv. |
 | sample_submission.csv | file | Kaggle submission template | not used | - | - | Submission template not used in this rolling origin pipeline. |
@@ -157,8 +180,10 @@ transaction price. We therefore treat it conservatively as outcome related and r
 | Training targets for validation models | ≤ 2015-04-17 (= validation start − 14) |
 | Training targets for final models | ≤ 2015-10-28 (= test start − 14) |
 | Training sample | 300,000 rows, seeded uniform sample of valid (series, day) pairs from the 730 days before the cutoff |
+| Evaluated validation rows | **5,834,550** (all listed validation days across 30,075 eligible series) |
+| Excluded series (validation) | **415**: no listed day before 2015-05-01 |
 | Evaluated test rows | **5,909,434** (all listed test days across 30,461 eligible series) |
-| Excluded series | **29**: no listed day before 2015-11-11 (launched inside the test window) |
+| Excluded series (test) | **29**: no listed day before 2015-11-11 (launched inside the test window) |
 
 **Final refit cutoff.** To ensure zero target leakage around the first test forecast origin, final models are fitted
 strictly on development targets ≤ T − 14. Development days in the final 13 days remain available only as lagged inputs.
@@ -310,6 +335,34 @@ same hyperparameters) is the controlled comparison.
 
 *Left: explained variance (training rows). Right: validation WAPE vs number of components; dotted = same regressor without PCA.*
 
+**Top principal component loadings (PC1 to PC5 over the 23 numeric features):**
+
+| feature | PC1 | PC2 | PC3 | PC4 | PC5 |
+|---|---|---|---|---|---|
+| lag_14 | +0.22 | +0.22 | -0.13 | +0.01 | +0.09 |
+| lag_21 | +0.22 | +0.04 | -0.01 | +0.05 | -0.03 |
+| lag_28 | +0.22 | -0.04 | +0.04 | +0.07 | -0.13 |
+| lag_35 | +0.22 | -0.09 | +0.06 | +0.08 | -0.17 |
+| lag_42 | +0.21 | -0.12 | +0.08 | +0.07 | -0.15 |
+| lag_364 | +0.18 | -0.16 | +0.10 | -0.03 | +0.24 |
+| rmean_7 | +0.26 | +0.19 | -0.11 | +0.00 | +0.13 |
+| rmean_28 | +0.28 | +0.01 | +0.00 | +0.04 | -0.03 |
+| rmean_56 | +0.27 | -0.08 | +0.05 | +0.04 | -0.05 |
+| rmean_182 | +0.26 | -0.14 | +0.08 | +0.02 | +0.07 |
+| rstd_28 | +0.26 | +0.04 | -0.03 | +0.03 | -0.06 |
+| rmax_28 | +0.25 | +0.08 | -0.04 | +0.03 | -0.12 |
+| dow_mean_4 | +0.27 | +0.04 | -0.02 | +0.06 | -0.07 |
+| trend_7_56 | +0.02 | +0.59 | -0.36 | -0.09 | +0.45 |
+| exp_mean | +0.25 | -0.17 | +0.09 | +0.01 | +0.23 |
+| zero_frac_28 | -0.25 | -0.08 | +0.04 | +0.08 | +0.19 |
+| days_since_sale | -0.17 | -0.37 | +0.19 | +0.07 | +0.31 |
+| hist_len | +0.02 | +0.01 | +0.09 | +0.78 | +0.42 |
+| item_rmean_28 | +0.25 | -0.07 | +0.03 | -0.02 | +0.08 |
+| store_dept_rmean_28 | +0.13 | -0.16 | +0.06 | -0.28 | +0.36 |
+| price_origin | -0.10 | +0.22 | +0.02 | +0.49 | -0.34 |
+| price_rel_364 | -0.00 | +0.34 | +0.61 | -0.08 | +0.00 |
+| price_chg_28 | +0.00 | +0.33 | +0.61 | -0.13 | +0.05 |
+
 
 **Interpretation.** PC1 alone explains 54.94% of the numeric variance. It is
 essentially the overall sales level, because lags and rolling means are highly correlated. 7 is the smallest number of
@@ -375,6 +428,7 @@ target, model selection and a bias correction would have to be chosen on validat
 
 **Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
 28-day standard deviation at the origin. k is chosen per model **on validation** from [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5] and then frozen.
+Stock quantities `q` are evaluated on continuous scales (32 bit floating point, without integer rounding) so that `q = ŷ` stays strictly identical to the point forecast.
 Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand quantile above the mean.
 
 | model | val_wape | k | val cost q=ŷ | val cost policy |
@@ -422,9 +476,9 @@ to 1.1299 (4.3% lower) and raises the fill rate from
 (c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
 shortage cost, the larger the selected k. The official setting is c_u/c_o = 2; the other ratios are a sensitivity check only.
 
-# 8. Detailed Diagnostic Analyses
+# 8. Additional Analyses and Visualizations
 
-## 8.1 Feature analysis and ablation
+## 8.1 Feature Analysis and Ablation (Activity A)
 
 **Question.** Which feature groups drive accuracy, and is this consistent across models?
 **Experiment.** Every ML model (validation-selected hyperparameters) was retrained on the same seeded
@@ -489,7 +543,7 @@ Built-in importance of the final tree models, summed by group (% of total; impur
 **Limitations.** The ablation uses a 100,000-row sample and a 10,000-series validation subset, and each configuration was run once with a single
 seed. Built-in importances are biased towards high-cardinality continuous features.
 
-## 8.2 Model efficiency and scaling
+## 8.2 Model Efficiency and Scaling (Activity C)
 
 **Question.** What does each model cost to tune, train, run and store, and does the extra cost buy accuracy?
 **Setup.** 12th Gen Intel(R) Core(TM) i5-12450H, 12 logical CPUs, 14.6 GB RAM, no GPU.
@@ -511,19 +565,19 @@ Tuning time = sum of grid fits on the 300k sample; final fit = one refit with fr
 | Seasonal naive y[t-14] | 1 | 0 | 0.00 | 0.00 | 0.00 | 0.00 | 91.32 | 91.83 |
 | Moving average (28d to t-14) | 1 | 0 | 0.00 | 0.00 | 0.00 | 0.00 | 78.40 | 77.53 |
 
-Model complexity (trees and total nodes; Ridge: coefficients only):
+Model complexity (trees and total nodes; Ridge: parameter coefficients):
 
-| model | n_trees | total_nodes |
-|---|---|---|
-| Decision Tree | 1 | 741 |
-| Random Forest | 150 | 975,758 |
-| AdaBoost | 100 | 68,272 |
-| Gradient Boosting | 200 | 6,794 |
-| XGBoost | 400 | 917,948 |
-| LightGBM | 400 | 818,000 |
-| Ridge (no PCA) | 0 | 0 |
-| PCA + Ridge | 0 | 0 |
-| PCA + LightGBM | 400 | 818,000 |
+| model | n_trees | total_nodes | n_coefficients |
+|---|---|---|---|
+| Decision Tree | 1 | 741 | - |
+| Random Forest | 150 | 975,758 | - |
+| AdaBoost | 100 | 68,272 | - |
+| Gradient Boosting | 200 | 6,794 | - |
+| XGBoost | 400 | 917,948 | - |
+| LightGBM | 400 | 818,000 | - |
+| Ridge (no PCA) | 0 | 0 | 156 |
+| PCA + Ridge | 0 | 0 | 156 |
+| PCA + LightGBM | 400 | 818,000 | - |
 
 
 ![Accuracy vs training and inference cost (log scale); dotted = baselines.](figures/efficiency_tradeoff.png)
@@ -565,7 +619,7 @@ the peak resident memory delta during fitting (Linux `VmHWM`). Fits whose projec
 
 **Limitations.** Wall clock timings depend on thread count and system background load; each scaling point runs once with a fixed seed.
 
-## 8.3 Error analysis
+## 8.3 Error Analysis (Activity E)
 
 **Question.** Where, and in which direction, do models err, and are error patterns shared across architectures?
 Groups are defined from development history before each window cutoff: **demand level** = quintile of historical mean daily sales;
@@ -585,6 +639,8 @@ test analysis below is descriptive.
 | Ridge (no PCA) | 80.00 | 46.40 | 53.60 | 46.50 | 28.30 | 0.51 | 72.60 | 99.70 |
 | PCA + Ridge | 80.00 | 46.40 | 53.60 | 46.50 | 28.30 | 0.51 | 72.60 | 99.70 |
 | Seasonal naive y[t-14] | 91.80 | 49.40 | 50.60 | 25.20 | 25.60 | 0.53 | 70.50 | 97.30 |
+
+The subgroup tables below display five representative models across families (full error profiles across all 11 models appear above and in the heatmaps below).
 
 **Test WAPE (%) by demand level** (quintiles of historical mean daily sales):
 
@@ -693,40 +749,49 @@ local events) cannot be verified with the available columns.
 
 # 9. User interface
 
-A Streamlit dashboard (`app/streamlit_app.py`) reads directly from saved pipeline artifacts without triggering training. Pages cover:
-overview (chronological split, headline metrics, definitions), forecast & stock explorer (filter by store, department, product, and model;
-interactive demand and stock plots with forecast origins and cutoffs), **live inference** (computes features dynamically up to origin t - 14
-for out of sample backtest dates or future dates while rejecting in sample training dates), model comparison, detailed analyses
-(feature ablation, computational efficiency, error profiling), data & EDA with column audit tables, and CSV export. Automated unit tests
-verify that live inference matches saved batch predictions and that all seven pages render cleanly. Screenshots from the saved application:
+A Streamlit dashboard ([app/streamlit_app.py](https://github.com/Shiva0025/Retail_Stock_Planning/blob/main/app/streamlit_app.py)) reads directly from saved pipeline artifacts and loads trained checkpoints without triggering model retraining. No online web deployment is hosted; run locally from the repository root after downloading artifacts (`python scripts/get_artifacts.py --download`):
 
-![ui_0_overview](screenshots/ui_0_overview.png)
+`streamlit run app/streamlit_app.py` (opens in browser at `http://localhost:8501`).
 
-*ui 0 overview*
+| Page | Implemented Capabilities and ML Pipeline Integration |
+|---|---|
+| Overview | Summarizes chronological windows, 14 day origin policy rules, and frozen headline test metrics across all 11 models. |
+| Forecast & stock explorer | Interactive filtering by store, department, product, and model; plots demand, safety stock levels, and historical cutoffs. |
+| Live inference | Loads saved `.joblib` checkpoints via `rsp.models.load_model`, computes all 38 features dynamically at `o = t - 14`, enforces date cutoff validation, and outputs live `ŷ` and `q`. |
+| Model comparison | Tabs for validation selection tuning logs, frozen test metrics, PCA component sweeps, and supporting hierarchical WRMSSE. |
+| Model analyses | Interactive tabs displaying Activity A feature ablation heatmaps, Activity C scaling/complexity metrics, and Activity E error tables/charts. |
+| Data & EDA | Development window KPIs, exploratory plots, and raw plus engineered column availability audit tables. |
+| Export | Filters stored test window backtests or 14 day future forecasts by model and store with direct CSV download. |
 
-![ui_1_explorer](screenshots/ui_1_explorer.png)
+Automated integration tests verify that live UI inference matches saved batch predictions and that all seven dashboard pages render without errors. Screenshots from the running application:
 
-*ui 1 explorer*
+![Overview page: chronological split summary and headline test results across all models.](screenshots/ui_0_overview.png)
 
-![ui_2_live_inference](screenshots/ui_2_live_inference.png)
+*Overview page: chronological split summary and headline test results across all models.*
 
-*ui 2 live inference*
+![Forecast and stock explorer: interactive series plot, origin cutoffs, and safety stock comparison.](screenshots/ui_1_explorer.png)
 
-![ui_3_model_comparison](screenshots/ui_3_model_comparison.png)
+*Forecast and stock explorer: interactive series plot, origin cutoffs, and safety stock comparison.*
 
-*ui 3 model comparison*
+![Live inference page: dynamic feature generation at origin t - 14 using loaded model checkpoints.](screenshots/ui_2_live_inference.png)
 
-![ui_4_analyses](screenshots/ui_4_analyses.png)
+*Live inference page: dynamic feature generation at origin t - 14 using loaded model checkpoints.*
 
-*ui 4 analyses*
+![Model benchmarking page: validation tuning selection, final test results, PCA sweep, and WRMSSE tabs.](screenshots/ui_3_model_comparison.png)
 
-![ui_5_data_eda](screenshots/ui_5_data_eda.png)
+*Model benchmarking page: validation tuning selection, final test results, PCA sweep, and WRMSSE tabs.*
 
-*ui 5 data eda*
+![Additional analyses page: interactive tabs for feature ablation, computational efficiency, and error profiling.](screenshots/ui_4_analyses.png)
 
-![ui_6_export](screenshots/ui_6_export.png)
+*Additional analyses page: interactive tabs for feature ablation, computational efficiency, and error profiling.*
 
-*ui 6 export*
+![Data and EDA page: development data charts and column availability audit tables.](screenshots/ui_5_data_eda.png)
+
+*Data and EDA page: development data charts and column availability audit tables.*
+
+![Export page: filtering and CSV download for test backtest and future 14 day predictions.](screenshots/ui_6_export.png)
+
+*Export page: filtering and CSV download for test backtest and future 14 day predictions.*
 
 
 # 10. Limitations and methodology notes
@@ -744,4 +809,4 @@ Across 30,461 eligible M5 item store series evaluated over a strict 14 day horiz
 
 # Appendix: Reproducibility
 
-Configuration: `configs/full.yaml`; random seed: 42; dataset SHA-256 checksums: `results/full/data_validation.json`; frozen parameters and policies: `results/full/frozen_spec.json` (frozen at 2026-11-27 02:49:10); execution log: `results/full/run_metadata.json`; locked environment dependencies: `requirements-lock.txt`.
+GitHub Repository: [https://github.com/Shiva0025/Retail_Stock_Planning](https://github.com/Shiva0025/Retail_Stock_Planning); Pretrained Artifacts Folder: [Google Drive](https://drive.google.com/drive/folders/1Q0lyBo_yADIjGhJqh9_NL-J21Fpuumkc?usp=sharing); Dataset Source: [Kaggle M5 Forecasting Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data). Configuration: `configs/full.yaml`; random seed: 42; dataset SHA-256 checksums: `results/full/data_validation.json`; frozen parameters and policies: `results/full/frozen_spec.json` (frozen at 2026-11-27 02:49:10); execution log: `results/full/run_metadata.json`; locked environment dependencies: `requirements-lock.txt`; dashboard entry point: `streamlit run app/streamlit_app.py`.

@@ -1,7 +1,6 @@
 """Assemble reports/final_report.md from saved result files (every number is read from disk).
 
 Usage: .venv/bin/python scripts/build_report.py [configs/full.yaml]
-Then:  pandoc reports/final_report.md -o reports/final_report.pdf (see README)
 """
 from __future__ import annotations
 
@@ -43,6 +42,7 @@ effset = load_json(R / "analysis" / "efficiency" / "efficiency_setup.json")
 sc = pd.read_csv(R / "analysis" / "efficiency" / "scaling_results.csv")
 ex = load_json(REP / "tables" / "worked_example.json")
 meta = load_json(R / "run_metadata.json")
+links = load_json(ROOT / "configs" / "artifact_links.json")
 fb_test = cov["fallback"]
 fb_val = load_json(R / "features" / "fallback_val.json")
 fb_tr = load_json(R / "features" / "fallback_train_val.json")
@@ -83,7 +83,10 @@ w = out.append
 # ------------------------------------------------------------------------------------------------
 w(f"""---
 title: "Retail Stock Planning on M5 Daily Sales"
-subtitle: "Machine Learning Project Report"
+subtitle: "Machine Learning Project Report | Problem ID: PID 3 | Team: WhatsUp"
+problem_id: "PID 3"
+team_name: "WhatsUp"
+team_members: "Tatwik Sai Molleti (BT2024200), Farhan Mohammed (BT2024140), Shiva Reddy Madire (BT2024218), Saketh (BT2024085), Rohith Sai Kandhagatla (IMT2024042)"
 date: "{meta['stages'].get('report', {}).get('time', '')[:10]}"
 geometry: margin=2cm
 fontsize: 10pt
@@ -93,6 +96,21 @@ colorlinks: true
 > **Summary.** All numbers below are computed from the saved full evaluation outputs (`results/full/`, 30,490 series).
 > Primary forecast accuracy metric: **WAPE**. Inventory decision metric: **NSC** (`c_u = 2` per unit short, `c_o = 1`
 > per unit left over, normalized by total demand). Supporting hierarchical metric: **WRMSSE** (§6.4).
+
+# Team Details and Project Links
+
+* **Problem ID:** PID 3
+* **Team Name:** WhatsUp
+* **Team Members:** Tatwik Sai Molleti (`BT2024200`), Farhan Mohammed (`BT2024140`), Shiva Reddy Madire (`BT2024218`), Saketh (`BT2024085`), Rohith Sai Kandhagatla (`IMT2024042`)
+
+| Resource | Details / Link |
+|---|---|
+| GitHub Repository | [https://github.com/Shiva0025/Retail_Stock_Planning](https://github.com/Shiva0025/Retail_Stock_Planning) |
+| Interactive Dashboard Source | [app/streamlit_app.py](https://github.com/Shiva0025/Retail_Stock_Planning/blob/main/app/streamlit_app.py) (local Streamlit app via `streamlit run app/streamlit_app.py`, no web deployment) |
+| Dataset Source (Kaggle M5) | [https://www.kaggle.com/competitions/m5-forecasting-accuracy/data](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data) |
+| Reference Benchmark Catalog | [https://huggingface.co/datasets/autogluon/fev_datasets](https://huggingface.co/datasets/autogluon/fev_datasets) |
+| Pretrained Artifacts (Folder) | [Google Drive Folder](https://drive.google.com/drive/folders/1Q0lyBo_yADIjGhJqh9_NL-J21Fpuumkc?usp=sharing) |
+| Pretrained Bundles (`artifact_links.json`) | [Core bundle zip]({links['core']}), [Features bundle zip]({links['features']}) |
 
 # 1. Problem formulation
 
@@ -108,9 +126,7 @@ Under the 14 day horizon constraint, each day is forecast individually 14 days a
 
 # 2. Dataset and EDA
 
-**Dataset.** M5 daily sales (`sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`). Daily product store records
-are constructed directly from these CSV files. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv`
-(submission template) are excluded.
+**Dataset (1D daily granularity).** One daily dataset (Walmart M5 daily sales: `sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`) was chosen. Rather than using an external packaged copy from [Hugging Face fev_datasets](https://huggingface.co/datasets/autogluon/fev_datasets), daily records are loaded directly from the official [Kaggle M5 Forecasting Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data) CSV files so that item and store hierarchy, scheduled calendar events, state SNAP eligibility, and weekly prices are preserved cleanly for the 14 day audit. `sales_train_validation.csv` (a strict subset) and `sample_submission.csv` (submission template) are excluded.
 
 | Property | Value |
 |---|---|
@@ -125,7 +141,7 @@ that price records have no gaps after launch ({dv['unlisted_days_after_launch']}
 We therefore treat the days before the first price week as **not listed = missing** ({dv['cells_before_launch_marked_missing']:,} cells),
 and zeros after launch as **genuine zero sales**. Missing targets are never filled with zero.
 
-EDA uses **development data only** ({eda['scope']}). On valid days {pct(eda['zero_fraction_of_valid'])} of
+EDA uses **development data only** ({eda['scope'].replace('development data only: ', '')}). On valid days {pct(eda['zero_fraction_of_valid'])} of
 series-days have zero sales, and the mean is {eda['mean_units_per_valid_day']:.2f} units. Daily sales percentiles
 (50/75/90/99/99.9) are {', '.join(f'{v:.0f}' for v in eda['valid_day_percentiles_50_75_90_99_99.9'])}, so demand is extremely skewed and
 intermittent. Syntetos–Boylan classes: {', '.join(f'{k}: {v:,}' for k, v in eda['intermittency_classes'].items())}.
@@ -168,8 +184,10 @@ transaction price. We therefore treat it conservatively as outcome related and r
 | Training targets for validation models | ≤ {split['validation']['fit_target_cutoff_date']} (= validation start − 14) |
 | Training targets for final models | ≤ {split['test']['fit_target_cutoff_date']} (= test start − 14) |
 | Training sample | {cfg.training['n_rows']:,} rows, seeded uniform sample of valid (series, day) pairs from the {cfg.training['window_days']} days before the cutoff |
+| Evaluated validation rows | **{split['val_eligible_rows']:,}** (all listed validation days across {split['val_eligible_series']:,} eligible series) |
+| Excluded series (validation) | **{split['n_series'] - split['val_eligible_series']:,}**: no listed day before {split['validation']['start_date']} |
 | Evaluated test rows | **{cov['n_eval_rows']:,}** (all listed test days across {cov['n_eval_series']:,} eligible series) |
-| Excluded series | **{cov['excluded_series']}**: no listed day before {split['test']['start_date']} (launched inside the test window) |
+| Excluded series (test) | **{cov['excluded_series']}**: no listed day before {split['test']['start_date']} (launched inside the test window) |
 
 **Final refit cutoff.** To ensure zero target leakage around the first test forecast origin, final models are fitted
 strictly on development targets ≤ T − 14. Development days in the final 13 days remain available only as lagged inputs.
@@ -285,6 +303,9 @@ sw["val WAPE %"] = (sw["val_wape"] * 100).round(2)
 sw["model"] = sw["model"].map(D)
 w(md_table(sw[["model", "k", "val WAPE %", "fit_s"]], "{:.2f}") + "\n\n")
 w(fig("pca_analysis.png", "Left: explained variance (training rows). Right: validation WAPE vs number of components; dotted = same regressor without PCA."))
+if (REP / "tables" / "pca_loadings.md").exists():
+    w("**Top principal component loadings (PC1 to PC5 over the 23 numeric features):**\n\n")
+    w((REP / "tables" / "pca_loadings.md").read_text(encoding="utf-8") + "\n\n")
 k80 = int((pca_ev["cumulative"] >= 0.8).idxmax()) + 1
 _rv = np.load(cfg.preds_out / "val" / "ridge.npy"); _pv = np.load(cfg.preds_out / "val" / "pca_ridge.npy")
 rp_corr, rp_mad, rp_max = float(np.corrcoef(_rv, _pv)[0, 1]), float(np.abs(_rv - _pv).mean()), float(np.abs(_rv - _pv).max())
@@ -351,6 +372,7 @@ w(f"""
 
 **Policies.** Baseline **q = ŷ** (exact equality, asserted in code and tests). Policy **q = max(0, ŷ + k·σ₂₈)**, where σ₂₈ is the series'
 28-day standard deviation at the origin. k is chosen per model **on validation** from {cfg.policy['k_grid']} and then frozen.
+Stock quantities `q` are evaluated on continuous scales (32 bit floating point, without integer rounding) so that `q = ŷ` stays strictly identical to the point forecast.
 Rationale (newsvendor): with c_u > c_o the cost-minimising stock is a demand quantile above the mean.
 
 """)
@@ -374,9 +396,9 @@ to {tmi.loc[pref, 'nsc_policy']:.4f} ({100 * gain:.1f}% lower) and raises the fi
 (c_u/c_o ≤ 1), validation selects k = 0, so the policy reduces to the baseline, as expected. The higher the
 shortage cost, the larger the selected k. The official setting is c_u/c_o = 2; the other ratios are a sensitivity check only.
 
-# 8. Detailed Diagnostic Analyses
+# 8. Additional Analyses and Visualizations
 
-## 8.1 Feature analysis and ablation
+## 8.1 Feature Analysis and Ablation (Activity A)
 
 **Question.** Which feature groups drive accuracy, and is this consistent across models?
 **Experiment.** Every ML model (validation-selected hyperparameters) was retrained on the same seeded
@@ -416,7 +438,7 @@ w(f"""
 **Limitations.** The ablation uses a {cfg.ablation['n_rows']:,}-row sample and a {cfg.ablation['eval_series']:,}-series validation subset, and each configuration was run once with a single
 seed. Built-in importances are biased towards high-cardinality continuous features.
 
-## 8.2 Model efficiency and scaling
+## 8.2 Model Efficiency and Scaling (Activity C)
 
 **Question.** What does each model cost to tune, train, run and store, and does the extra cost buy accuracy?
 **Setup.** {effset['hardware']['cpu']}, {effset['hardware']['logical_cpus']} logical CPUs, {effset['hardware']['ram_gb']} GB RAM, no GPU.
@@ -434,10 +456,11 @@ cols = ["model", "threads", "n_tuning_configs", "tuning_fit_s_total", "final_fit
 w(md_table(e[cols].rename(columns={
     "n_tuning_configs": "configs", "tuning_fit_s_total": "tuning s", "final_fit_s": "final fit s",
     "infer_s_per_100k_median": "infer s /100k rows", "model_size_mb": "size MB"}), "{:.2f}") + "\n\n")
-cx = e[e["n_trees"].notna()][["model", "n_trees", "total_nodes"]].copy()
+cx = e[e["n_trees"].notna()][["model", "n_trees", "total_nodes", "n_coefficients"]].copy()
 cx["n_trees"] = cx["n_trees"].map("{:,.0f}".format)
 cx["total_nodes"] = cx["total_nodes"].map("{:,.0f}".format)
-w("Model complexity (trees and total nodes; Ridge: coefficients only):\n\n" + md_table(cx) + "\n\n")
+cx["n_coefficients"] = cx["n_coefficients"].map(lambda v: f"{v:,.0f}" if pd.notna(v) else "-")
+w("Model complexity (trees and total nodes; Ridge: parameter coefficients):\n\n" + md_table(cx) + "\n\n")
 w(fig("efficiency_tradeoff.png", "Accuracy vs training and inference cost (log scale); dotted = baselines."))
 s = sc.pivot(index="model", columns="n_train", values="val_wape_subset").mul(100).round(2)
 s.index = [D[i] for i in s.index]
@@ -484,7 +507,7 @@ the peak resident memory delta during fitting (Linux `VmHWM`). Fits whose projec
 
 **Limitations.** Wall clock timings depend on thread count and system background load; each scaling point runs once with a fixed seed.
 
-## 8.3 Error analysis
+## 8.3 Error Analysis (Activity E)
 
 **Question.** Where, and in which direction, do models err, and are error patterns shared across architectures?
 Groups are defined from development history before each window cutoff: **demand level** = quintile of historical mean daily sales;
@@ -506,6 +529,7 @@ for wdw in ("test",):
         "under_share_spike_days": "% under on spikes"}), "{:.2f}") + "\n\n")
 show = [pref, "random_forest", "decision_tree", "ridge", "baseline_moving_avg_28"]
 dl = sorted(grp["test"].loc[grp["test"]["grouping"] == "demand_level", "group"].unique())
+w("The subgroup tables below display five representative models across families (full error profiles across all 11 models appear above and in the heatmaps below).\n\n")
 w("**Test WAPE (%) by demand level** (quintiles of historical mean daily sales):\n\n" + gtab("test", "demand_level", show, dl) + "\n\n")
 w("**By day class:**\n\n" + gtab("test", "day_class", show) + "\n\n")
 w("**By category:**\n\n" + gtab("test", "cat_id", show) + "\n\n")
@@ -568,17 +592,36 @@ local events) cannot be verified with the available columns.
 
 # 9. User interface
 
-A Streamlit dashboard (`app/streamlit_app.py`) reads directly from saved pipeline artifacts without triggering training. Pages cover:
-overview (chronological split, headline metrics, definitions), forecast & stock explorer (filter by store, department, product, and model;
-interactive demand and stock plots with forecast origins and cutoffs), **live inference** (computes features dynamically up to origin t - 14
-for out of sample backtest dates or future dates while rejecting in sample training dates), model comparison, detailed analyses
-(feature ablation, computational efficiency, error profiling), data & EDA with column audit tables, and CSV export. Automated unit tests
-verify that live inference matches saved batch predictions and that all seven pages render cleanly. Screenshots from the saved application:
+A Streamlit dashboard ([app/streamlit_app.py](https://github.com/Shiva0025/Retail_Stock_Planning/blob/main/app/streamlit_app.py)) reads directly from saved pipeline artifacts and loads trained checkpoints without triggering model retraining. No online web deployment is hosted; run locally from the repository root after downloading artifacts (`python scripts/get_artifacts.py --download`):
+
+`streamlit run app/streamlit_app.py` (opens in browser at `http://localhost:8501`).
+
+| Page | Implemented Capabilities and ML Pipeline Integration |
+|---|---|
+| Overview | Summarizes chronological windows, 14 day origin policy rules, and frozen headline test metrics across all 11 models. |
+| Forecast & stock explorer | Interactive filtering by store, department, product, and model; plots demand, safety stock levels, and historical cutoffs. |
+| Live inference | Loads saved `.joblib` checkpoints via `rsp.models.load_model`, computes all 38 features dynamically at `o = t - 14`, enforces date cutoff validation, and outputs live `ŷ` and `q`. |
+| Model comparison | Tabs for validation selection tuning logs, frozen test metrics, PCA component sweeps, and supporting hierarchical WRMSSE. |
+| Model analyses | Interactive tabs displaying Activity A feature ablation heatmaps, Activity C scaling/complexity metrics, and Activity E error tables/charts. |
+| Data & EDA | Development window KPIs, exploratory plots, and raw plus engineered column availability audit tables. |
+| Export | Filters stored test window backtests or 14 day future forecasts by model and store with direct CSV download. |
+
+Automated integration tests verify that live UI inference matches saved batch predictions and that all seven dashboard pages render without errors. Screenshots from the running application:
 
 """)
+ui_captions = {
+    "ui_0_overview": "Overview page: chronological split summary and headline test results across all models.",
+    "ui_1_explorer": "Forecast and stock explorer: interactive series plot, origin cutoffs, and safety stock comparison.",
+    "ui_2_live_inference": "Live inference page: dynamic feature generation at origin t - 14 using loaded model checkpoints.",
+    "ui_3_model_comparison": "Model benchmarking page: validation tuning selection, final test results, PCA sweep, and WRMSSE tabs.",
+    "ui_4_analyses": "Additional analyses page: interactive tabs for feature ablation, computational efficiency, and error profiling.",
+    "ui_5_data_eda": "Data and EDA page: development data charts and column availability audit tables.",
+    "ui_6_export": "Export page: filtering and CSV download for test backtest and future 14 day predictions.",
+}
 shots = sorted((REP / "screenshots").glob("ui_*.png"))
 for s_ in shots:
-    w(f"![{s_.stem}](screenshots/{s_.name})\n\n*{s_.stem.replace('_', ' ')}*\n\n")
+    cap = ui_captions.get(s_.stem, s_.stem.replace("_", " "))
+    w(f"![{cap}](screenshots/{s_.name})\n\n*{cap}*\n\n")
 if not shots:
     w("*(screenshots not captured yet; run `.venv/bin/python scripts/ui_screenshots.py`)*\n\n")
 _gain = {m: d for m, _t, d in sc_lines}
@@ -601,7 +644,7 @@ Across 30,461 eligible M5 item store series evaluated over a strict 14 day horiz
 
 # Appendix: Reproducibility
 
-Configuration: `configs/full.yaml`; random seed: {cfg.seed}; dataset SHA-256 checksums: `results/full/data_validation.json`; frozen parameters and policies: `results/full/frozen_spec.json` (frozen at {spec['frozen_at']}); execution log: `results/full/run_metadata.json`; locked environment dependencies: `requirements-lock.txt`.
+GitHub Repository: [https://github.com/Shiva0025/Retail_Stock_Planning](https://github.com/Shiva0025/Retail_Stock_Planning); Pretrained Artifacts Folder: [Google Drive](https://drive.google.com/drive/folders/1Q0lyBo_yADIjGhJqh9_NL-J21Fpuumkc?usp=sharing); Dataset Source: [Kaggle M5 Forecasting Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data). Configuration: `configs/full.yaml`; random seed: {cfg.seed}; dataset SHA-256 checksums: `results/full/data_validation.json`; frozen parameters and policies: `results/full/frozen_spec.json` (frozen at {spec['frozen_at']}); execution log: `results/full/run_metadata.json`; locked environment dependencies: `requirements-lock.txt`; dashboard entry point: `streamlit run app/streamlit_app.py`.
 """)
 
 (REP / "final_report.md").write_text("".join(out), encoding="utf-8")

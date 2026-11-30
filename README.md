@@ -141,7 +141,7 @@ Metrics reported over all `5,909,434` eligible test rows (`results/full/final/te
 | PCA + Ridge | 81.54% | 80.05% | -5.73% | 1.2294 | 1.2207 | 0.2 |
 | Seasonal naive (`t - 14`) | 91.32% | 91.83% | -1.13% | 1.3831 | 1.3782 | 0.2 |
 
-Full ablation, scaling, error analysis, WRMSSE evaluations, and figures are compiled in [reports/final_report.md](reports/final_report.md) and [reports/final_report.pdf](reports/final_report.pdf).
+Full ablation, scaling, error analysis, WRMSSE evaluations, and figures are compiled in [PID 3_WhatsUp.pdf](PID%203_WhatsUp.pdf) and [reports/final_report.md](reports/final_report.md).
 
 ---
 
@@ -150,11 +150,12 @@ Full ablation, scaling, error analysis, WRMSSE evaluations, and figures are comp
 ```text
 app/                Streamlit interactive dashboard (streamlit_app.py)
 configs/            Pipeline YAML specs (full.yaml, smoke.yaml) and artifact manifests
-reports/            Final Markdown/PDF report, diagnostic plots, summary tables, UI screenshots
+reports/            Markdown report source, diagnostic plots, summary tables, UI screenshots
 results/full/       Validation summaries, frozen_spec.json, final test metrics, analysis CSVs
 scripts/            Setup checks, artifact downloader, stage runner, report builder, screenshot tool
 src/rsp/            Core pipeline package (data, eda, features, models, policy, metrics, forecast, analysis)
 tests/              Automated unit and integration tests (leakage, splits, metrics, artifacts, UI)
+PID 3_WhatsUp.pdf   Final project submission report (generated from reports/final_report.md)
 ```
 
 ---
